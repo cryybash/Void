@@ -1,7 +1,47 @@
 # Changelog
 
-Every section below is committed and tagged (latest: `v0.3.0-beta.1`). The working Python v0.2.0 is preserved as tag
+Every section below is committed and tagged (latest: `v0.3.0-beta.1`), except
+"Unreleased", which is in the working tree only. The working Python v0.2.0 is preserved as tag
 `python-baseline-v0.2.0`, branch `python-legacy` and a wheel in `dist/baseline/`.
+
+## Unreleased — Phase 4: Nim spike + agent-eval harness (committed locally, not pushed or tagged)
+
+No change to the editor itself (`void/`); all new code is throwaway spike
+code or a dev tool.
+
+- **Nim spike** (`spike/`, report `spike/REPORT.md`, Nim 2.2.14):
+  - Persistent B-tree rope and changesets, with property tests at four node sizes.
+  - A leaf-size / allocator sweep. 999-byte leaves pack 4 per allocator page:
+    load 100 MB 77 ms (Vim 92), RSS 120 MB (Vim 139), 200 edits + undo + redo
+    0.3 ms (Vim 1.2), `:%s` 139 ms (Vim 399), regex find-all 230 ms (Vim 415).
+  - A threading check under ThreadSanitizer: plain ORC with ref-copying readers
+    races; cursor-only readers and `atomicArc` are clean.
+  - Its own terminal layer: input parser, cell grid, diff renderer (15 µs per
+    one-cell frame), VT-model tests and a pty test.
+  - parsetoml reads Void's config exactly as `tomllib` does.
+  - Recommendation for gate G3: GO. **Owner said yes (2026-11-26)**: P5 builds
+    the Nim core on this design.
+  - Design decisions carried into P5: 999-byte leaves (4 per allocator page;
+    1024 B leaves waste ~30% memory, 2048 B ~2×), 16 children per node; undo
+    stores changesets + inverses (~420 B/step), not root snapshots (~2 KB/step);
+    single-threaded core, other threads read snapshots through cursor-only code
+    or get copies.
+  - The comparison with moe's rope/piece tree was skipped: it couldn't change the
+    decision, and running downloaded GPL code wasn't worth it (adapter kept).
+- **Agent-eval harness** (`tools/agent_eval/`, Python, not shipped):
+  - 32 edit tasks on Void's own code, frozen at `v0.3.0-beta.1`.
+  - Four edit formats (`str_replace` tool calls, SEARCH/REPLACE blocks, whole
+    function, whole file), thinking on/off, and context sizes 8k–32k.
+  - Measures valid-edit rate, AST-level correctness, optional behaviour tests,
+    latency and tokens/s.
+  - Talks to a local llama.cpp server only (loopback, no proxies).
+  - Tested against a fake server (`tests/test_agent_eval.py`, 82 tests).
+  - Not run against a real model yet: llama.cpp is reserved for the owner's own
+    tests until they say go.
+- **Environment**: Nim upgraded to 2.2.14 (choosenim); the agent backend for P7
+  is now llama.cpp (was Ollama), default model
+  `Abiray/Qwen3.6-35B-A3B-heretic-Q4_K_M-GGUF:Q4_K_M`.
+- **Docs**: HANDOFF.md rewritten for the start of P5; CLAUDE.md, README updated.
 
 ## v0.3.0b1 — Phase 3: Vim fundamentals (tag `v0.3.0-beta.1`)
 

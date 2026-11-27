@@ -1,0 +1,2 @@
+# eval runs contain model output; keep them local unless the owner decides otherwise
+results/

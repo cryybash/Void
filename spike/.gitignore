@@ -1,0 +1,7 @@
+# compiled spike binaries and temp files (sources are *.nim / *.py)
+*
+!*/
+!*.nim
+!*.py
+!*.md
+!.gitignore

@@ -175,6 +175,8 @@ Void/
 │       └── file_finder.py File browser panel
 ├── tests/               pytest suite and conformance cases
 ├── bench/               Benchmark scripts
+├── spike/               Nim prototypes for the rewrite (rope, terminal layer) and their report
+├── tools/agent_eval/    Test harness for the local AI agent (dev tool, not installed)
 └── assets/
     └── ...              Logo images and demo GIF
 ```
@@ -188,7 +190,7 @@ A few long term goals include rewriting performance critical parts in a systems 
 
 This is just the beginning of a project I am already deeply fond of :p 
 
-v0.3.0b1 (beta): Vim fundamentals, crash recovery, regex search and user keybinds are in; next is the Nim core (see [`CHANGELOG.md`](CHANGELOG.md)).
+v0.3.0b1 (beta): Vim fundamentals, crash recovery, regex search and user keybinds are in. The Nim prototype of the new buffer core is done and beats Vim on every buffer benchmark we run (opening a 100 MB file, memory, edit/undo/redo, replace-all, search; see [`spike/REPORT.md`](spike/REPORT.md)), so the real Nim core is being built next (see [`CHANGELOG.md`](CHANGELOG.md)).
 
 ---
 
