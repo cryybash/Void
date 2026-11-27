@@ -54,6 +54,13 @@ def test_recent_files_list_is_owner_only(state_dir, tmp_path):
     assert _mode(state_dir) == 0o700
 
 
+def test_sensitive_files_never_enter_the_recent_list(state_dir, tmp_path):
+    recent.add_recent_file(str(tmp_path / "notes.txt"))
+    recent.add_recent_file(str(tmp_path / ".env"))
+    recent.add_recent_file(str(tmp_path / "server.key"))
+    assert recent.read_recent() == [str(tmp_path / "notes.txt")]
+
+
 def test_world_readable_recent_list_becomes_private_on_next_write(state_dir, tmp_path):
     state_dir.mkdir(parents=True)
     path = state_dir / "recent.json"

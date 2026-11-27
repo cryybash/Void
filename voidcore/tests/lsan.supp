@@ -1,0 +1,5 @@
+# parsetoml 0.7.2 `parseName`: `result = newStringOfCap(..)` then `return
+# parseString(..)` for a quoted key leaks the first string under ORC in Nim
+# 2.2.14 (the "return after result" leak in HANDOFF.md §7). ~265 bytes per
+# quoted key, once, when config.toml is loaded. Only this function is excused.
+leak:parsetoml::parseName

@@ -2,3 +2,4 @@ nimcache/
 tests/bin/
 *.tmp
 bench/bench
+bin/

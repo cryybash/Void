@@ -1,10 +1,123 @@
 # Changelog
 
-Every section below is committed and tagged (latest: `v0.3.0-beta.1`), except
-"Unreleased", which is in the working tree only. The working Python v0.2.0 is preserved as tag
+Every section below is committed (tagged up to `v0.3.0-beta.1`). The two
+"Unreleased" sections are committed locally (P6 part 1), not pushed. The working Python v0.2.0 is preserved as tag
 `python-baseline-v0.2.0`, branch `python-legacy` and a wheel in `dist/baseline/`.
 
-## Unreleased — Phase 5: Nim core library `voidcore` (done, working tree only)
+## Unreleased — P6 started: the Nim front end + Arwen's panel with accept/reject (committed, not pushed)
+
+Session 15 (2026-11-27). The Nim build is now a usable editor (`cd voidcore
+&& nimble app` -> `voidcore/bin/void`), and Arwen runs inside it.
+
+- **Design: one Arwen, two front doors** (owner's requirements). Void runs
+  her real REPL (`[agent] command`, default `arwen`) in a pseudo-terminal in
+  a side (or bottom) panel, so everything she does standalone works in Void
+  unchanged: chat, slash commands, modes, subagents, research, skills,
+  memory, `/model`, her safety prompts, her voice and ears. The protocol
+  moved from her stdin/stdout to a **private socketpair on her fd 3**
+  (`VOID_AGENT_FD=3`). Protocol **v2** (`docs/agent-protocol.md`).
+- **Review (accept/reject)**, required by the owner: new `buffer/propose`
+  (her whole new text for a buffer, or a path Void opens). Void diffs it
+  into hunks (patience), draws them inline (old lines struck through, new
+  lines as virtual lines below), and answers only when every hunk is
+  decided. `ga`/`gr` accept/reject at the cursor, `gA`/`gR` all, `]h`/`[h`
+  move, `:accept[!]`, `:reject[!]`, `:hunks`. Accepted hunk = one undo step
+  `agent:arwen`; hunks follow the user's edits (anchors) and go **stale** if
+  the user changes their lines. Once all are decided Void saves the file if
+  something was accepted **and** the user had no unsaved changes then
+  (`save_accepted`); otherwise it stays unsaved (D10 settled this way: `:w`
+  writes the buffer without pending hunks). `[agent] review = false` applies
+  at once. Sensitive paths refused (`-32001`).
+- **Voice**: `agent/voice` (Void -> her): F9 in the editor = push-to-talk
+  (what she hears is sent as a turn), `:arwen voice` (spoken replies),
+  `:arwen wake` (the "Gwen" wake word), `:arwen mute`. In her panel F9 is
+  forwarded to her own REPL binding.
+- **Arwen's repo** (owner approved additive edits, 2026-11-27; nothing
+  committed there): new `void_bridge.py` (inert without `VOID_AGENT_FD`:
+  handshake, buffer mirror, honest model locality incl. `/model` switches,
+  proposals, voice actions, system-prompt context block), `tools.py`
+  (`read_file`/`edit_file` read the live buffer; `edit_file`/`write_file`
+  propose through the bridge, else unchanged), `arwen.py` (attach in
+  `main()`, `_void_voice`, the context block). **Bug fixed in her standalone
+  harness**: a second bare `EARS = Ears(...)` near `main()` replaced the
+  configured one, dropping `on_command`, so "Gwen ..." was heard but never
+  acted on. Her suite: 141 -> 152 tests, all green; `bench.run --verify`
+  green. Committed in her repo at the owner's request (only these files).
+- **Front end** (`voidcore/src/voidui/`, binary from `src/voidapp.nim`):
+  - `term.nim`: the spike's terminal layer grown up: widths from
+    `textwidth` (same table as the cursor), no orphaned wide-char halves,
+    256/16-colour fallback (`COLORTERM`/`TERM`), cursor shape, editor key
+    strings (curses names) and xterm key bytes for child programs, OSC/DCS
+    replies skipped, paste size guard.
+  - `vt.nim`: a VT100/xterm emulator for her REPL: cursor motion, erase,
+    insert/delete, scroll regions, alt screen, SGR 16/256/truecolor +
+    undercurl, autowrap with pending wrap, wide/combining, DEC line drawing,
+    DSR/DA replies (prompt_toolkit waits for the cursor report), title,
+    capped scrollback (Shift-PageUp, mouse wheel).
+  - `pty.nim`: spawn in a PTY with the socketpair on fd 3, env scrubbed of
+    stale Void variables, resize, reap; command checked before forking.
+  - `config.nim` (parsetoml 0.7.2, same keys and messages as
+    `settings.py`, plus `[agent]` and `theme`), `state.nim` (0700/0600,
+    recent files), `files.nim` (`:w :w NAME :saveas :wq :x :wa :wqa :e :e!
+    :tabc :checktime :config`, autoread + load/keep prompt, external-change
+    checks on focus/timer/tab switch/`:w`), `theme.nim` ("void",
+    "void-light"), `draw.nim` (tab bar, gutter, syntax colours, indent
+    guides, search + incsearch, matching pair, visual modes, status, prompt,
+    pager, virtual lines), `panel.nim`, `app.nim` (poll loop: stdin,
+    SIGWINCH self-pipe, her PTY + socket; draws only when dirty; idle CPU 0).
+  - `Editor`: `Tab.ui`, `openTab`, `closeTab`, `onEnterTab`,
+    `applyUserKeys` (user keybinds, Python's rules and messages).
+- **Privacy**: sensitive files never enter the recent-files list (Nim and,
+  now, Python); the agent socket is a socketpair (no file, no port); her
+  screen and the review state live in memory only.
+- Python: `theme` and `[agent]` accepted in config.toml (the file is shared).
+- Tests: Nim `t_term` (22: parser, keys, renderer replayed through the VT,
+  VT behaviour, fuzz), `t_agent` +7 review tests (25), `t_ui` (12: config,
+  files, frames, review keys, keybinds); `tests/test_voidnim_pty.py` (9, the
+  real binary in a pty: edit/save, resize, idle CPU, accept/reject + save,
+  unsaved work not written, non-local model gets no text, `.env` never
+  sent, voice keys, missing command) with `tests/agent_fixtures/fake_agent.py`;
+  Python 1099 -> 1110. `nimble test` green at both node sizes (558/558
+  conformance); `nimble sanitize` with a one-function LSan suppression for
+  parsetoml's `parseName` (the Nim 2.2.14 return-after-result leak,
+  `tests/lsan.supp`).
+- Not yet in the Nim build (P6 continues): crash journal, persistent undo,
+  clipboard tools/OSC 52, inline terminal (Ctrl-T, can now reuse pty+vt),
+  file finder (Ctrl-F), splash, HUD, mouse clicks in the text, a
+  `[theme.colors]` table, packaging.
+
+## Unreleased — Arwen inside Void: agent host + protocol (committed with P6 part 1)
+
+- Decision (owner, 2026-11-27): the in-editor agent is **Arwen**, the owner's
+  own local coding agent (`~/crybash/agents`, default model the same
+  Qwen3.6-35B-A3B heretic MoE, served by Ollama on this PC). Void doesn't run
+  its own llama.cpp server (two copies of the model don't fit in 16 GB).
+  Arwen's code is the owner's and stays untouched until they say so.
+- `docs/agent-protocol.md`: the Void Agent Protocol v1. JSON-RPC 2.0 over the
+  agent's stdin/stdout, one object per line, `[row, col]` in code points.
+  Live context (`void/didOpen`/`didChange`/`didClose`/`state`), tools
+  (`buffer/read`, `buffer/edit`, `editor/ex`, `editor/keys`, `editor/focus`,
+  `editor/notify`, `void/getState`), prompts (`agent/prompt`, streamed
+  `agent/output`, `agent/status`, `agent/model`, `agent/confirm`,
+  `agent/cancel`, `exit`), and what Arwen needs to add (a `--void` mode).
+- `voidcore/src/voidcore/agent.nim`: the editor side, no I/O (front end
+  pumps `outbox`/`receive`, calls `flush` after each key). Keeps the agent's
+  mirror of every buffer exact (each edit in order, undo/redo/`:s` included;
+  a full resend after 4096 edits or 8 MB); agent edits are one undo step
+  with origin `agent:arwen`, rebased over the user's edits since the version
+  the agent saw (refused with a conflict if they touch the same text);
+  ex/keys run as one agent step and always end in normal mode; quitting
+  Void is refused; requests wait while the user is typing.
+  Privacy: no text from `sensitive_paths` files ever; no buffer text at all
+  while the agent's model isn't local (or unreported) unless `allow_remote`.
+- `Editor.idle` (normal mode, nothing half typed).
+- `voidcore/tests/t_agent.nim`: 18 tests against a fake agent with its own
+  mirror (40 random key sessions x 60 steps checked edit for edit),
+  rebase/conflict, deferral, privacy (no withheld text in any outgoing line),
+  handshake, prompt/stream/cancel/confirm; mutation-checked; clean under
+  ASan/UBSan.
+
+## Phase 5: Nim core library `voidcore` (commit 61c3121, pushed)
 
 - `voidcore/` nimble package (Nim 2.2.14, ORC; deps pinned: regex 0.26.1,
   unicodedb 0.13.2, unittest2 0.2.5). Tasks: `nimble test` (release build at

@@ -37,3 +37,13 @@ def test_unknown_key_and_out_of_range(tmp_path):
     assert cfg["tab_width"] == DEFAULTS["tab_width"]
     assert any("unknown setting 'tab_widht'" in e for e in config_errors)
     assert any("'tab_width' must be at least 1" in e for e in config_errors)
+
+
+def test_nim_only_settings_are_accepted(tmp_path):
+    """theme and [agent] belong to the Nim build; the shared config file must
+    not make the Python app complain about them."""
+    cfg = tmp_path / "config.toml"
+    cfg.write_text('theme = "void-light"\n[agent]\ncommand = "arwen"\nreview = true\n')
+    conf = load_config(str(cfg))
+    assert config_errors == []
+    assert conf["agent"] == {"command": "arwen", "review": True}

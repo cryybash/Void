@@ -1,8 +1,14 @@
-# HANDOFF — Void editor rework (P5 done, uncommitted; P6 next)
+# HANDOFF — Void editor rework (P6 in progress: Nim front end runs, Arwen's panel + accept/reject done; see §2)
 
 Written 2026-11-26 at the end of session 6 (P4 Nim spike + agent-eval harness);
 §2.3 updated each session since (latest: session 13, 2026-11-27, milestone 9 +
-P5 wrap-up: **P5 is done**, waiting for the owner's word on committing).
+P5 wrap-up: **P5 is done**; session 14, 2026-11-27: P5 committed + pushed
+(`61c3121`), Arwen agent host + protocol built (committed in session 15); **session 15,
+2026-11-27: P6 started — the Nim front end runs, Arwen's panel with
+accept/reject review and voice keys works end to end, protocol v2, Arwen's
+side wired in her repo with the owner's OK; committed at the owner's request
+in both repos (Void: "P6 (part 1)", the commit after 61c3121; Arwen:
+`35795bb feat(void)`, after a59cd4a); nothing pushed**).
 **Read this file top to bottom, then `CLAUDE.md`, then start at §2.** History
 is in `CHANGELOG.md`; the P4 numbers and reasoning are in `spike/REPORT.md`.
 
@@ -19,22 +25,31 @@ is in `CHANGELOG.md`; the P4 numbers and reasoning are in `spike/REPORT.md`.
 - **Gate G3 = YES (owner, 2026-11-26):** build the Nim core (P5) on the
   persistent B-tree rope with changesets. **P5 is done** (session 13): the
   `voidcore/` package passes all 558 conformance cases through its own
-  editor layer and every differential test against Python. It is
-  **uncommitted**: the owner said they'd ask about committing at the end of
-  P5. Next: P6 (§2.5).
-- **Hard rule right now: do not touch llama.cpp, any model or the GPU** until
-  the owner says go (§3).
+  editor layer and every differential test against Python. Committed and
+  pushed (`61c3121`, 2026-11-27).
+- **The agent is Arwen** (owner, 2026-11-27): the owner's own local coding
+  agent. One Arwen, two front doors: Void runs her real REPL in a PTY panel
+  and adds the editor over a socketpair on her fd 3 (protocol v2,
+  `docs/agent-protocol.md`). Her edits are hunks the user accepts/rejects.
+  **Her repo (`~/crybash/agents`)**: the owner approved small additive edits
+  (session 15): `void_bridge.py`, hooks in `tools.py`/`arwen.py`, a new test
+  file, one bug fix (the wake word); committed there at the owner's request
+  (not pushed). Ask before any further change to her files or commits there.
+- **P6 is in progress** (§2): `voidcore/src/voidui/` + `src/voidapp.nim`,
+  binary `voidcore/bin/void` (`nimble app`).
 - The P4 commit (`22ce1e9`) is pushed to `origin/main` (owner asked, 2026-11-26).
 
 Verify the tree in about a minute:
 
 ```bash
 cd /home/crybash/crybash/pythonprojects/Void
-uv run --extra dev pytest -q                                                 # 1099 passed, 3 skipped (~85 s)
+uv run --extra dev pytest -q                                                 # 1110 passed, 3 skipped (~100 s)
 uv run --extra dev python -m void --headless-test tests/conformance/*.toml   # 558 passed, 0 failed
 uv run --extra dev python tests/vim_oracle.py tests/conformance/*.toml       # 527 agree, 0 differ, 31 skipped
 nim --version                                                                # 2.2.14 (choosenim)
-cd voidcore && nimble test        # 173 Nim tests + 558 conformance cases, x 2 node sizes (~1 min)
+cd voidcore && nimble test        # 232 Nim tests + 558 conformance cases, x 2 node sizes (~1 min)
+cd voidcore && nimble app && bin/void somefile.py    # the Nim build (P6)
+cd ~/crybash/agents && venv/bin/python -m unittest discover tests   # Arwen: 152 OK
 cd spike/rope && nim c -r --hints:off -d:LeafMax=16 -d:MaxKids=4 test_rope.nim   # 9 OK
 ```
 
@@ -47,9 +62,10 @@ cd spike/rope && nim c -r --hints:off -d:LeafMax=16 -d:MaxKids=4 test_rope.nim  
 | P0 safety net, P1 bug fixes, P2 restructure, P3 Vim fundamentals | done, tag `v0.3.0-beta.1` (pushed) |
 | P4 Nim spike | **done**: `spike/` + `spike/REPORT.md`; G3 = yes |
 | P4 agent-eval harness | **built, tested against a fake server, never run** (`tools/agent_eval/`) |
-| P5 Nim core library `voidcore` | **done, uncommitted** (milestones 1–9 + wrap-up) |
-| P6 Nim front end + switch-over | gate G4 needs the owner's yes |
-| P7 local-LLM agent (llama.cpp) | after Nim (D5, recommended) |
+| P5 Nim core library `voidcore` | **done**, commit `61c3121` (pushed) |
+| Agent host (Arwen) | **committed** (session 15): `agent.nim` (protocol v2, review) + 25 tests |
+| P6 Nim front end + switch-over | **in progress**, part 1 committed (not pushed) (§2); gate G4 needs the owner's yes |
+| P7 agent = Arwen in Void | **working end to end** (panel, review, voice keys); her side: `void_bridge.py` |
 | P8 IDE features + Python scripting, P9 unique features + benchmark | later |
 
 Versions: Python package `0.3.0b1`; 1.0 when the Nim build becomes the main
@@ -59,7 +75,63 @@ regressions; the plan pins 2.2.x).
 
 ---
 
-## 2. Do this next: P5, the Nim core library
+## 2. NOW: P6, the Nim front end (session 15 status)
+
+**Resume here.** Everything below is committed locally (session 15, owner
+asked) but **not pushed**; push only when asked. New work: commit only when asked.
+
+### 2.0 What exists
+- `voidcore/src/voidapp.nim` -> `voidcore/bin/void` (`cd voidcore && nimble app`):
+  `void [FILE...]`, `--version`, `--help`.
+- `voidcore/src/voidui/`: `term.nim` (raw mode, input parser -> editor key
+  strings / child key bytes, grid, diff renderer, 256/16 fallback),
+  `vt.nim` (VT emulator for programs in a pane), `pty.nim` (spawn with the
+  agent socket on fd 3), `config.nim` (parsetoml; `Settings`, `[agent]`),
+  `state.nim` (0700/0600, recent files), `files.nim` (file/tab ex commands,
+  external changes), `theme.nim`, `draw.nim` (the frame; `Decor` = virtual
+  lines + row styles + gutter marks), `panel.nim` (Arwen's panel, review
+  keys, `:arwen`), `app.nim` (poll loop, layout, key routing).
+- Keys: **Ctrl-A** = start Arwen / move the focus editor <-> her panel
+  (everything else goes to her while she has it; Shift-PageUp/Down and the
+  wheel scroll her history); **ga gr gA gR ]h [h** review; **F9** in the
+  editor = her push-to-talk. Ex: `:arwen [TEXT|hide|show|stop|restart|ptt|voice|wake|mute]`,
+  `:accept[!]`, `:reject[!]`, `:hunks`.
+- Config (`~/.config/void/config.toml`, shared with Python):
+  `[agent] enabled command args allow_remote keys ex max_sync_bytes review
+  save_accepted panel ("right"/"bottom") panel_size`, `theme = "void"|"void-light"`.
+- Tests: `voidcore/tests/t_term.nim`, `t_ui.nim`, `t_agent.nim` (review
+  suite), `tests/screen_cli.nim` (replays output through the VT, prints the
+  screen); `tests/test_voidnim_pty.py` + `tests/agent_fixtures/fake_agent.py`.
+
+### 2.1 Next steps (P6, in this order unless the owner says otherwise)
+1. Run it for real with the owner: `bin/void file`, Ctrl-A starts the real
+   Arwen (loads her voice, uses Ollama). **Don't start the real Arwen
+   unasked** (it can speak out loud and uses the GPU); the fake agent and
+   her real bridge without a model are what the tests use.
+2. Crash journal (`void/core/swap.py`, on by default, `:recover`/`:discard`)
+   and persistent undo (opt-in) in Nim — privacy rules in §4. Until then the
+   Nim build has no crash journal (say so at G4).
+3. Clipboard hook (`Registers.clipboard`: wl-copy/xclip/xsel, OSC 52 opt-in).
+4. Inline terminal (Ctrl-T): reuse `pty.nim` + `vt.nim` (P8's PTY terminal,
+   early) with the same panel code; file finder (Ctrl-F, `fuzzy.nim`);
+   splash; HUD; mouse clicks in the text; `[theme.colors]`.
+5. Bench the front end (keystroke-to-frame, start-up) vs the Python app and
+   Vim; packaging (static binary, PKGBUILD); the G4 parity checklist.
+
+### 2.2 Design notes worth keeping
+- Review hunks never change the buffer until accepted. `:w` writes the
+  buffer as it is (D10 settled). Save after review only if the user had no
+  unsaved changes when the proposal came.
+- Proposals for a file that isn't open wait until the editor is idle, then
+  open it (`openHook` -> `Files.openFile`); `onProposal` jumps to the first
+  hunk when idle.
+- Her `edit_file` blocks until the user decides (that is the review); Ctrl-C
+  in her panel interrupts it like any tool.
+- The bridge withholds nothing itself: Void decides access (sensitive paths,
+  model locality); the bridge reports the model honestly (Ollama = local,
+  9router = not).
+
+## 2-old. P5, the Nim core library (done; kept for reference)
 
 ### 2.1 Goal (plan §Phase 5)
 A `voidcore` Nim package with **no UI and no I/O beyond file load/save**,
@@ -278,52 +350,86 @@ conformance runner green and add pty smoke tests like
 - a cell grid with wide chars, clusters, truecolor and undercurl;
 - a diff renderer with synchronized output, about 15 µs per one-cell frame.
 
+**Agent panel (Arwen) is part of P6**: spawn the configured agent command
+(`[agent] command = "arwen --void"`, `enabled`, `allow_remote = false`,
+`keys`, `ex`, `max_sync_bytes`) as a child in the project root, pipe its
+stdout into the event loop (a pipe like the terminal's), write
+`AgentHost.outbox` to its stdin, call `flush` after each key and on the
+timer. Draw a side/bottom panel from `transcript` (kinds user / text /
+thinking / tool / final / error / info), `status`, `busy`; a prompt line
+(`:agent <text>` or a key), Esc = `cancel`, `question` → y/N → `answer`.
+Agent-edited lines can be marked through the undo origin. If the child dies,
+show its stderr tail, never block typing.
+
 Celina (MIT) is the reference for kitty-keyboard and Ghostty quirks; illwill
 is too limited. parsetoml reads the config exactly as Python's `tomllib`
 does (`spike/toml/`). **G4 (switch-over) needs the owner's explicit yes.**
 
 ---
 
-## 3. llama.cpp / agent: HANDS OFF until the owner says go
+## 3. The agent: Arwen (owner decision, 2026-11-27)
 
-- **The owner switched the agent backend from Ollama to llama.cpp**
-  (2026-11-26). The default model will be
-  `Abiray/Qwen3.6-35B-A3B-heretic-Q4_K_M-GGUF:Q4_K_M` (35B MoE, ~3B active,
-  fits the owner's 16 GB RTX 5070 Ti).
-- The owner is running their own experiments with llama.cpp and the GPU fully
-  loaded. **Do not start, stop, configure, query (not even a health check),
-  download for, or benchmark llama.cpp or any model, and run no GPU work,
-  until the owner explicitly says go.** When they do, ask how they launch
-  `llama-server` (port, `-c`, flags, router mode) instead of guessing.
-- The owner may also run the same model through **Ollama** for another
-  project. Both servers each load their own copy into VRAM, so they must not
-  hold the model at the same time (Ollama keeps a model loaded ~5 min after
-  use; `ollama stop <model>` frees it). Results can differ between the two
-  (chat template, sampling defaults, context size, tool-call parsing): the
-  eval measures the llama.cpp setup.
-- **Agent-eval harness** (`tools/agent_eval/`, see its README):
-  - 32 edit tasks on Void's own code, frozen at `v0.3.0-beta.1` in
-    `fixtures/`;
-  - formats `tool` (`str_replace` calls), `blocks` (SEARCH/REPLACE),
-    `function`, `file`; thinking off/on via
-    `chat_template_kwargs.enable_thinking`; `--context 0,8k,16k,32k`;
-  - metrics: valid edit, AST-equal correctness, optional `--run-tests`
-    behaviour tests (they execute model-written code), latency, tok/s;
-  - the client refuses non-loopback hosts and ignores HTTP proxies;
-  - tested only against `fake_server.py` (oracle / noisy / sloppy).
-  
-  When the owner says go:
-  1. run a small subset first;
-  2. then the full matrix;
-  3. add the summary to `spike/REPORT.md` (or a P4 eval report);
-  4. P7 picks the edit format and thinking setting from the results.
+**Owner's requirements for P6 + the Arwen panel (2026-11-27, session 14) —
+all built in session 15 (see §2 and CHANGELOG.md):**
+1. **Accept/reject (review) mode is required**: Arwen's edits arrive as
+   pending hunks the user accepts or rejects, not applied straight. (The
+   current `buffer/edit` applies directly as an undo step: extend the protocol
+   + `agent.nim` with proposals/hunks, accept/reject per hunk and all.) The
+   owner says Arwen "should have all of that built in already": read her code
+   (`~/crybash/agents`) to see what review/diff machinery she has, and reuse it.
+2. **One Arwen, two front doors**: there is only one Arwen; she runs either in
+   her own terminal harness or inside Void ("her text-editor harness"). Void
+   is a text editor / coding-harness hybrid. Everything she can do standalone
+   she must be able to do in Void (tools, modes, /commands, subagents,
+   research, skills, memory, model switching).
+3. **A REPL in Void** to talk to her directly (her full chat, slash commands
+   included), not only one-shot prompts.
+4. **Voice and ears must keep working** (she has full TTS + speech input for
+   real conversations); Void must not break or interfere with them.
+5. **Her standalone harness must not be harmed** by the integration: any change
+   on her side has to be additive (e.g. a `--void` entry that reuses her
+   existing loop), with her tests (`venv/bin/python -m unittest discover tests`)
+   and bench (`venv/bin/python -m bench.run --verify`) staying green.
+6. Owner confirmed (session 15) small additive edits to her repo; done:
+   `void_bridge.py`, `tests/test_void_bridge.py`, hooks in `tools.py` and
+   `arwen.py`, plus the wake-word fix (a second `EARS = Ears(...)` dropped
+   `on_command`). Committed there at the owner's request (only these files;
+   not pushed). Commit nothing else of theirs unasked.
+7. Owner (session 15): "she needs to talk in Void too", "her voice to talk
+   toggle as well, saying 'gwen' should wake her": done via `agent/voice`
+   (F9 / `:arwen voice|wake|mute`) calling her own /voice, /listen, F9 code;
+   the wake word runs in her process as before (now actually acting on it).
+
+
+- The owner chose to wire **Arwen**, their own local coding agent, into Void
+  instead of Void driving a model itself. Arwen lives in `~/crybash/agents`
+  (Python 3.14 venv, `arwen` launcher in `~/.local/bin`, config
+  `~/.config/arwen/`). Default model: Ollama `qwen36-35b-a3b-heretic:latest`
+  (the same Qwen3.6-35B-A3B heretic MoE the plan picked). Ollama runs on this
+  PC (the Tailscale address `100.106.199.117` is this machine) and keeps the
+  model loaded (~13.6 GB of the 16 GB VRAM), so **Void must not start a
+  second llama.cpp server**: it reaches the model only through Arwen.
+- Her repo: only the session-15 additive edits are approved; ask before
+  more. The owner said no more Ollama/llama.cpp work is needed for Void.
+- Arwen also has opt-in 9router (cloud) models; Void withholds all buffer
+  text from any model Arwen reports as not local (`allow_remote` opt-in).
+- **Done on Void's side** (session 14, committed with P6 part 1): `docs/agent-protocol.md` (the spec,
+  with a checklist of what Arwen needs: a `--void` stdio mode, mirror,
+  tools mapped to `buffer/edit` etc., `agent/model` on `/model`,
+  `agent/confirm` for her safety prompts) and `voidcore/src/voidcore/agent.nim`
+  (host, tests `voidcore/tests/t_agent.nim`).
+- **Left**: the panel and child process in P6 (§2.5); Arwen's `--void` mode
+  when the owner wants it (they may do it themselves or ask).
+- `tools/agent_eval/` (P4 harness) stays as it is; it was for picking an edit
+  format for an in-house agent and is not needed while Arwen does the agent
+  work. Don't run it unasked.
 
 ---
 
 ## 4. Decisions in force (owner-approved)
 
 - **Privacy first, every project.** No telemetry or unrequested network
-  calls (the agent is a local llama.cpp server).
+  calls (the agent is Arwen, a local child process; her model runs on this PC).
   - User state goes through `void.core.state.write_private` /
     `ensure_private_dir` (0700/0600), is capped and cleaned up, and skips
     `sensitive_paths`.
@@ -345,14 +451,15 @@ does (`spike/toml/`). **G4 (switch-over) needs the owner's explicit yes.**
   target, so it couldn't change the decision, and running unvetted GPL code
   wasn't worth it). The adapter `spike/rope/bench_moe.nim` stays if ever
   wanted.
-- Nim 2.2.14; agent backend llama.cpp; default model above.
+- Nim 2.2.14. **Agent = Arwen** over the Void Agent Protocol (2026-11-27);
+  agent edits are undoable steps with origin `agent:arwen`.
 
 **Open for the owner:**
-- when llama.cpp is free for Void;
-- extra models for the eval;
 - G4 (later);
-- D4 agent freedom (rec. write-and-review), D5 agent after Nim (rec.),
-  D10 `:w` with pending agent hunks (rec. ask);
+- D4 settled by the owner: review (accept/reject) is required; `review =
+  false` exists as an option. D10 settled: `:w` writes the buffer without
+  pending hunks;
+- pushing: P6 part 1 (Void) and the bridge commit (Arwen) are local only;
 - unique-feature picks (rec. #1, #2, #3, #13, #16 in the plan);
 - whether to keep `uv.lock` committed;
 
@@ -382,6 +489,8 @@ does (`spike/toml/`). **G4 (switch-over) needs the owner's explicit yes.**
 
 ```
 void/                Python editor (the spec for the Nim build); architecture in CLAUDE.md
+voidcore/src/voidui/ P6 front end: term vt pty config state files theme draw panel app;
+                     src/voidapp.nim = the `void` binary (nimble app -> bin/void)
 voidcore/            P5 Nim core: src/voidcore/{rope,changeset,document,fileformat,fileio,
                      textwidth,chars,motions,textobjects,search,syntax,fuzzy,diff,
                      keymap,view,excmd,operators,editor,headless}.nim,
@@ -477,6 +586,21 @@ tools/agent_eval/    eval harness (Python dev tool, not packaged): tasks.py, for
   ORC would collect the cycle anyway, but `close` makes it immediate.
 - Read `spike/REPORT.md` §5 for smaller notes.
 
+**P6 front end**
+- `std/posix` has no `SIGWINCH` (28) and no `TIOCSWINSZ`/`TIOCSCTTY`
+  (`importc` them from `<sys/ioctl.h>`, see `pty.nim`); `IOctl_WinSize` is in
+  `std/termios`.
+- After `fork()` the child may only make exec-safe calls: build argv/envp
+  (`allocCStringArray`) before forking.
+- parsetoml 0.7.2 leaks one string per quoted key under ORC (the
+  return-after-result leak above); `nimble sanitize` excuses exactly
+  `parsetoml::parseName` via `tests/lsan.supp`.
+- pty tests: capture the screen **before** quitting (Void leaves the alt
+  screen on exit, so the replayed screen is blank afterwards); scripts that
+  set `HOME` to a temp dir must not use `~` for real paths.
+- Write tool + Unicode: write decomposed characters as escapes in tests
+  (`"e\xcc\x81"`), it may normalise them.
+
 **Harness**
 - The harness tasks are frozen: if fixtures move to a new tag, re-run
   `make_fixtures.py` and the task validation tests.
@@ -500,8 +624,11 @@ cd spike/term && nim c -r test_term.nim && nim c -d:release demo.nim && python3 
 # Nim core
 cd voidcore && nimble test && nimble conformance && nimble sanitize
 nim c -d:release -o:bench/bench bench/bench.nim && bench/bench editor ../bench/.data/1m_lines.txt
-# Agent eval (ONLY after the owner's go)
-uv run python -m tools.agent_eval --base-url http://127.0.0.1:8080 --tasks msg-warning --formats tool
+cd voidcore && nim c -r -d:release --outdir:tests/bin tests/t_agent.nim   # agent host only
+cd voidcore && nimble app && bin/void FILE                                 # the Nim build
+uv run --extra dev pytest -q tests/test_voidnim_pty.py                     # Nim app in a pty (~15 s)
+# Arwen (owner's repo: read, don't edit) — docs/agent-protocol.md is the contract
+# Agent eval (P4 harness; not needed while Arwen is the agent; don't run unasked)
 ```
 
 ---
@@ -512,5 +639,5 @@ uv run python -m tools.agent_eval --base-url http://127.0.0.1:8080 --tasks msg-w
   (P5 section = §2.1 here; P7 agent design, the unique-feature brainstorm).
 - Global owner rules: `~/.claude/CLAUDE.md` (privacy first).
 - Memory: `~/.claude/projects/-home-crybash-crybash-pythonprojects-Void/memory/`
-  (`void-progress.md` = resume point, `llama-cpp-hands-off.md`,
+  (`void-progress.md` = resume point, `arwen-agent.md`,
   `privacy-first.md`, `void-master-plan.md`).

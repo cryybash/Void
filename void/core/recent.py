@@ -48,6 +48,11 @@ def read_recent():
 
 
 def add_recent_file(filepath):
+    """Put `filepath` first in the recent list. A sensitive file (.env, keys...)
+    is never recorded: which secrets you open is private too."""
+    from void.core.state import is_sensitive
+    if is_sensitive(filepath):
+        return
     filepath = os.path.abspath(filepath)
     files = read_recent()
     if filepath in files:

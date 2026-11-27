@@ -47,11 +47,11 @@ jobs:
       - name: Tests under ASan + UBSan (debug build)
         run: nimble sanitize
       - uses: astral-sh/setup-uv@v5
-      - name: Differential tests (Nim Document, file I/O, widths, motions, search, syntax, editor vs Python; fuzzy, diff vs oracles)
+      - name: Differential tests (Nim Document, file I/O, widths, motions, search, syntax, editor vs Python; fuzzy, diff vs oracles) + the Nim front end in a pty
         working-directory: ${{ github.workspace }}
         env:
           VOIDCORE_REQUIRE_NIM: "1"
         run: |
           uv venv --python 3.14 .venv
           uv pip install --python .venv/bin/python -e ".[dev]"
-          .venv/bin/python -m pytest -q tests/test_voidcore_doc.py tests/test_voidcore_fileio.py tests/test_voidcore_width.py tests/test_voidcore_motions.py tests/test_voidcore_search.py tests/test_voidcore_syntax.py tests/test_voidcore_fuzzy.py tests/test_voidcore_diff.py tests/test_voidcore_editor.py
+          .venv/bin/python -m pytest -q tests/test_voidcore_doc.py tests/test_voidcore_fileio.py tests/test_voidcore_width.py tests/test_voidcore_motions.py tests/test_voidcore_search.py tests/test_voidcore_syntax.py tests/test_voidcore_fuzzy.py tests/test_voidcore_diff.py tests/test_voidcore_editor.py tests/test_voidnim_pty.py

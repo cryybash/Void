@@ -44,6 +44,7 @@ type
     ## A tab shows one document through one view.
     doc*: Document
     view*: View
+    ui*: RootRef             ## the front end's own data (file state, highlighter...)
 
   PendingOp = object
     name: string
@@ -83,6 +84,7 @@ type
     pager*: Option[seq[(MessageKind, string)]]  ## lines shown until a key is pressed
     messages*: seq[(MessageKind, string)]       ## every message, oldest first
     exHook*: ExHook
+    onEnterTab*: proc (ed: Editor) {.closure.}   ## after switching to another tab
     searchForward*: bool
     visualMarks*: Table[string, int]   ## '< and '> rows of the last visual area
     insSeq: seq[string]      ## insert-mode keys that may start a mapping (jk)
@@ -240,12 +242,30 @@ proc leaveTab(ed: Editor) =
 proc enteredTab(ed: Editor) =
   ed.search.reset()
   ed.resetPending()
+  if ed.onEnterTab != nil: ed.onEnterTab(ed)
 
 proc goToTab*(ed: Editor, index: int) =
   if index in 0 ..< ed.tabs.len and index != ed.activeIndex:
     ed.leaveTab()
     ed.activeIndex = index
     ed.enteredTab()
+
+proc openTab*(ed: Editor, t: Tab) =
+  ## Add a tab and switch to it (what opening a file does).
+  if ed.tabs.len > 0: ed.leaveTab()
+  ed.addTab(t)
+  ed.enteredTab()
+
+proc closeTab*(ed: Editor, index: int) =
+  ## Remove a tab (the caller checked it may go). The last tab can't be closed.
+  if index notin 0 ..< ed.tabs.len or ed.tabs.len <= 1: return
+  let active = index == ed.activeIndex
+  if active: ed.leaveTab()
+  ed.tabs[index].close()
+  ed.tabs.delete(index)
+  if index < ed.activeIndex or ed.activeIndex >= ed.tabs.len:
+    ed.activeIndex = max(0, ed.activeIndex - 1)
+  if active: ed.enteredTab()
 
 proc nextTab*(ed: Editor) =
   if ed.tabs.len > 1: ed.goToTab((ed.activeIndex + 1) mod ed.tabs.len)
@@ -254,6 +274,14 @@ proc prevTab*(ed: Editor) =
   if ed.tabs.len > 1: ed.goToTab((ed.activeIndex - 1 + ed.tabs.len) mod ed.tabs.len)
 
 proc modified*(ed: Editor): bool = ed.tabs.len > 0 and ed.doc.modified
+
+func idle*(ed: Editor): bool =
+  ## Normal mode with nothing half typed (no count, operator, register,
+  ## pending key or pager): a whole command can run without mixing with the
+  ## user's keys. The agent host waits for this before driving the editor.
+  ed.mode == emNormal and ed.seqKeys.len == 0 and ed.count.len == 0 and
+    ed.op.isNone and ed.charWait.isNone and ed.reg.len == 0 and not ed.regWait and
+    ed.pager.isNone
 
 # -- construction -----------------------------------------------------------------
 
@@ -286,6 +314,8 @@ proc close*(ed: Editor) =
   ## callbacks let go of the editor.
   for t in ed.tabs: t.close()
   ed.registers.special.clear()
+  ed.exHook = nil
+  ed.onEnterTab = nil
 
 # -- normal mode ------------------------------------------------------------------
 
@@ -1652,3 +1682,56 @@ proc newHeadless*(lines: openArray[string], row = 0, col = 0,
   let t = newTab(lines, maxUndo = settings.maxUndo)
   t.view.cursor.pos = (row, col)
   result.addTab(t)
+
+# -- user keybinds ------------------------------------------------------------------
+
+proc applyUserKeys*(ed: Editor, table: openArray[(string, seq[(string, string)])]): seq[string] =
+  ## Layer [keys.normal] / [keys.visual] / [keys.insert] from config.toml on
+  ## the default keymaps (`apply_user_keys` in Python). Returns the problems
+  ## (bad key names, unknown kinds or names); the other bindings still apply.
+  let cmds = commandNames()
+  for (mode, binds) in table:
+    for (lhs, rhs) in binds:
+      let where = "config.toml: [keys." & mode & "] \"" & lhs & "\""
+      try:
+        if parseKeys(lhs).len == 0:
+          result.add where & ": no keys"
+          continue
+      except KeyNameError as e:
+        result.add where & ": " & e.msg
+        continue
+      if rhs == "nop" or rhs.len == 0:
+        ed.keymaps[mode].unbind(lhs)
+        continue
+      let colon = rhs.find(':')
+      let kind = if colon >= 0: rhs[0 ..< colon] else: rhs
+      let name = if colon >= 0: rhs[colon + 1 .. ^1] else: ""
+      case kind
+      of "ex":
+        if name.strip.len == 0:
+          result.add where & ": ex: needs a command, like ex:w"
+          continue
+      of "motion", "operator", "command", "textobject":
+        var known: bool
+        case kind
+        of "motion":
+          known = motionNamed(name) != nil or name in ["repeat_find", "repeat_find_reverse"]
+        of "operator": known = name in ed.operatorTable
+        of "command": known = name in cmds
+        else:
+          let u = name.find('_')
+          let obj = if u > 0 and name[0 ..< u] in ["inner", "a"]: name[u + 1 .. ^1] else: name
+          known = obj in textObjectTable
+        if not known:
+          result.add where & ": unknown " & kind & " '" & name &
+                     "' (see void/config/keybinds.md)"
+          continue
+        if mode == "insert" and kind in ["operator", "textobject"]:
+          result.add where & ": " & kind & "s can't be used in insert mode"
+          continue
+      else:
+        result.add where & ": \"" & rhs & "\" should be motion:, operator:, " &
+                   "command:, textobject: or ex:"
+        continue
+      let target = if kind == "textobject": "textobject" else: mode
+      ed.keymaps[target].bind(lhs, rhs)

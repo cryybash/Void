@@ -9,13 +9,13 @@ open issues and next steps. `CHANGELOG.md` lists everything changed since v0.2.0
 The "in-between" editor: Vim/Neovim speed and keyboard flow, plus features
 normally only in heavyweight IDEs, plus things no terminal editor does.
 Concrete goals: every review bug fixed, full vim fundamentals, a rope buffer
-core in Nim, a live-buffer local-LLM agent (llama.cpp), LSP/tree-sitter/splits/PTY terminal,
+core in Nim, a live-buffer local agent (Arwen, the owner's own), LSP/tree-sitter/splits/PTY terminal,
 a Python scripting/plugin layer, and finally beating the fastest terminal
 editors in a published benchmark.
 
 ## Rules from the owner (must follow)
 - **Privacy first, everywhere.** No telemetry or network calls Void wasn't asked
-  to make (the agent is a local llama.cpp server). Everything Void stores about the user
+  to make (the agent is Arwen, a local child process; her model runs on this PC). Everything Void stores about the user
   (swap journal, persistent undo, recent files, history, agent context) lives
   under `$XDG_STATE_HOME/void/` with 0700 dirs / 0600 files, is capped and
   cleaned up, and skips sensitive paths (`.env`, `*.key`, `*secret*`, configurable).
@@ -23,11 +23,19 @@ editors in a published benchmark.
   exception: the crash journal is on by default, like Vim). Clipboard/OSC 52,
   shell, agent and plugins never send buffer text anywhere unasked. Test it.
 - **Never commit or push unless asked.** Tag `v0.3.0-beta.1` (pkg `0.3.0b1`, P3) is pushed;
-  the P4 commit `22ce1e9` is pushed too (2026-11-26). 1.0 at G4.
-- **Hands off llama.cpp and the GPU until the owner says go.** The owner is
-  running their own model tests with it; do not start, stop, configure, query
-  or benchmark llama.cpp, its server or any model, and don't run GPU work.
-  Build the eval harness code only; run it only after an explicit go.
+  P4 `22ce1e9` and P5 `61c3121` are pushed too (2026-11-27); P6 part 1 is
+  committed locally, not pushed. 1.0 at G4.
+- **The agent is Arwen** (`~/crybash/agents`, the owner's own local coding
+  agent; Ollama on this PC with the Qwen3.6-35B-A3B heretic MoE). One Arwen,
+  two front doors: Void runs her real REPL in a PTY panel and adds the editor
+  over the Void Agent Protocol v2 on her fd 3 (`docs/agent-protocol.md`);
+  her edits are hunks the user accepts or rejects. Her repo: the owner
+  approved the session-15 additive edits (`void_bridge.py`, hooks in
+  `tools.py`/`arwen.py`; committed there locally at the owner's request);
+  **ask before any other change or commit there**; her tests (`venv/bin/python -m unittest discover tests`)
+  and `venv/bin/python -m bench.run --verify` must stay green. Don't start
+  the real Arwen unasked (she speaks aloud, uses the GPU). Void never starts
+  its own model server (VRAM is full) and never runs the P4 eval harness unasked.
 - **Never touch the backups**: tag `python-baseline-v0.2.0`, branch `python-legacy`, `dist/baseline/`.
 - Work continuously phase to phase (test, then move on). Explicit yes needed only
   at gate **G4** (Nim build becomes the main editor). **G3 = yes** (rope design,
@@ -46,10 +54,10 @@ editors in a published benchmark.
 | P1 | Stabilise: all crash/data-loss/regular bugs from the review | done |
 | P2 | Restructure: Document/View/Editor, changeset undo tree, keymap trie, highlighter, Screen, event loop | done |
 | P3 | Vim fundamentals (text objects, f/t, %, *, a/A/I, r, J…), clipboard, swap journal, external-change detection, regex search, user keybinds | done |
-| P4 | Nim spike (rope vs piece tree) + agent eval harness → gate G3 | done: spike + `spike/REPORT.md`, **G3 = yes**; eval harness built (`tools/agent_eval/`), real runs wait for the llama.cpp go |
-| P5 | Nim core library `voidcore` with the same Document API; Nim conformance runner | **done, uncommitted** (2026-11-27): rope, changesets, Document, file I/O, widths, motions, text objects, search/replace, highlighter, fuzzy, diff, and the editor mode layer (keymap, operators, registers, Editor); 558/558 conformance cases through the Nim runner; every part differential-tested vs Python; all §2.4 targets hold |
-| P6 | Nim front end, themes, switch-over → gate G4 | |
-| P7 | Local-LLM agent (llama.cpp server) editing the live buffer (default model `Abiray/Qwen3.6-35B-A3B-heretic-Q4_K_M-GGUF:Q4_K_M`, MoE that fits in 16 GB; swappable via `:model` + config) | |
+| P4 | Nim spike (rope vs piece tree) + agent eval harness → gate G3 | done: spike + `spike/REPORT.md`, **G3 = yes**; eval harness built (`tools/agent_eval/`), not needed now that Arwen is the agent |
+| P5 | Nim core library `voidcore` with the same Document API; Nim conformance runner | **done**, `61c3121` pushed (2026-11-27): rope, changesets, Document, file I/O, widths, motions, text objects, search/replace, highlighter, fuzzy, diff, and the editor mode layer (keymap, operators, registers, Editor); 558/558 conformance cases through the Nim runner; every part differential-tested vs Python; all §2.4 targets hold |
+| P6 | Nim front end, themes, agent panel, switch-over → gate G4 | **in progress** (session 15, part 1 committed, not pushed): `voidcore/src/voidui/` + `src/voidapp.nim` → `bin/void` runs (files, tabs, drawing, themes, external changes, keybinds); next: journal, persistent undo, clipboard, Ctrl-T/Ctrl-F, splash/HUD, bench, packaging (HANDOFF.md §2.1) |
+| P7 | Arwen in Void | **working end to end** (committed, not pushed): PTY panel (Ctrl-A), accept/reject review (`buffer/propose`; ga gr gA gR ]h [h), voice keys (F9, `:arwen voice/wake`); her side `void_bridge.py` |
 | P8 | IDE features + Python scripting layer (nimpy / JSON-RPC plugins) | |
 | P9 | Unique features the owner picks; then benchmark vs Vim/Neovim/Helix/Kakoune/Micro/nano/Emacs/dte/kibi | |
 
@@ -57,8 +65,8 @@ editors in a published benchmark.
 Python ≥3.11 + curses (stdlib); pytest + hypothesis + coverage; TOML config
 (`~/.config/void/config.toml`, `tomllib`); state in `$XDG_STATE_HOME/void/`.
 Nim 2.2.14 (via choosenim, `~/.nimble/bin`; Arch's 2.4.x is too new) for the
-rewrite: nim-regex 0.26.1, unicodedb 0.13.2, parsetoml 0.7.2 (P6); llama.cpp (switched from Ollama 2026-11-26) on an
-RTX 5070 Ti (16 GB).
+rewrite: nim-regex 0.26.1, unicodedb 0.13.2, parsetoml 0.7.2 (installed in `~/.nimble`, P6). GPU: an
+RTX 5070 Ti (16 GB); since 2026-11-27 the agent is Arwen (her own Ollama setup).
 
 ## Architecture (Python, after P2)
 Layers, lower never imports higher: `core` ← `edit` ← `modes` ← `ui` / `app`.
@@ -96,10 +104,15 @@ void/
   ui/splash.py, ui/aesthetics.py (HUD)   features/terminal.py (inline shell), features/file_finder.py
 voidcore/           P5 Nim core (no UI): rope, changeset, document, fileio, textwidth, motions,
                     textobjects, search, syntax, fuzzy, diff, keymap, view, excmd, operators,
-                    editor (the whole mode layer; files/terminal/clipboard are P6 hooks), headless;
+                    editor (the whole mode layer; files/terminal/clipboard are P6 hooks), headless,
+                    agent (Void Agent Protocol host for Arwen: mirror, tools, privacy; no I/O);
                     tests/conformance.nim runs the suite; tests/*_cli.nim drive the differential tests
 spike/              P4 throwaway Nim: rope/ (rope + changeset + bench), threads/, term/ (terminal
                     layer for P6), toml/; REPORT.md has every number and decision
+voidcore/src/voidui/ P6 front end (Nim): term (input parser, grid, diff renderer), vt (terminal emulator
+                    for programs in a pane), pty (spawn + agent socket on fd 3), config (parsetoml), state,
+                    files (file/tab ex commands, external changes), theme, draw (frame, virtual lines),
+                    panel (Arwen's PTY panel + review keys), app (poll loop); src/voidapp.nim = `void`
 tools/agent_eval/   eval harness for the local LLM (Python dev tool, not packaged; fake server in tests)
 ```
 
@@ -130,7 +143,8 @@ tools/agent_eval/   eval harness for the local LLM (Python dev tool, not package
   command runs). Idle CPU ≈ 0 (pty test asserts it).
 
 ## Testing
-- `uv run --extra dev pytest -q` → 1099 pass, 3 skipped (~85 s; the 3 exact all-code-point checks need Python 3.14; pty smoke tests ~30 s of it;
+- `uv run --extra dev pytest -q` → 1110 pass, 3 skipped (~100 s; `test_voidnim_pty.py` runs the Nim
+  binary in a pty with `tests/agent_fixtures/fake_agent.py` (~15 s); the 3 exact all-code-point checks need Python 3.14; pty smoke tests ~30 s of it;
   `test_agent_eval.py` ~10 s).
   Fast loop: `--ignore=tests/test_smoke_pty.py`.
 - Conformance: `tests/conformance/*.toml` (558 cases: editing, motions, find, commands, search,
@@ -176,14 +190,15 @@ keystroke + frame ~52 µs warm (P2 68 µs cold); 200 edits 8–13 ms; open 100 M
 find-all 2× Vim, regex find-all 3.3× Vim.
 
 ## Immediate next steps (details in HANDOFF.md §2)
-1. P5 is done and uncommitted: ask the owner about committing (they said they
-   would ask at the end of P5), then start P6, the Nim front end around
-   `voidcore`'s `Editor` (HANDOFF.md §2.5). G4 (switch-over) needs their yes.
-2. Agent eval (`tools/agent_eval/`): only after the owner says llama.cpp is free.
+1. P6 continues (HANDOFF.md §2.1): crash journal + persistent undo in Nim,
+   clipboard, Ctrl-T terminal (reuse pty+vt), Ctrl-F finder, splash/HUD,
+   bench, packaging. G4 needs their yes.
+2. Sessions 14–15 are committed locally in both repos, **not pushed**:
+   push only when asked; commit new work only when asked.
 
 ## Open decisions for the owner
-When llama.cpp is free for Void; extra eval models; G4 (later); D4 agent freedom
-(rec. write-and-review); D5 agent after Nim (rec.); D10 `:w` with pending agent
-hunks (rec. ask); unique-feature picks (rec. #1, #2, #3, #13, #16 in the plan).
+G4 (later); when to push (Void P6 part 1, Arwen's bridge commit); unique-feature
+picks (rec. #1, #2, #3, #13, #16 in the plan). Settled 2026-11-27: review
+(accept/reject) for Arwen's edits (D4), `:w` writes without pending hunks (D10).
 Decided 2026-11-26: swap journal on by default; D9 = Python `re` syntax; Nim
-2.2.14; agent backend llama.cpp; G3 = yes; moe comparison skipped.
+2.2.14; G3 = yes; moe comparison skipped. 2026-11-27: P5 pushed; agent = Arwen.
