@@ -4,7 +4,365 @@ Every section below is committed and tagged (latest: `v0.3.0-beta.1`), except
 "Unreleased", which is in the working tree only. The working Python v0.2.0 is preserved as tag
 `python-baseline-v0.2.0`, branch `python-legacy` and a wheel in `dist/baseline/`.
 
-## Unreleased — Phase 4: Nim spike + agent-eval harness (committed locally, not pushed or tagged)
+## Unreleased — Phase 5: Nim core library `voidcore` (done, working tree only)
+
+- `voidcore/` nimble package (Nim 2.2.14, ORC; deps pinned: regex 0.26.1,
+  unicodedb 0.13.2, unittest2 0.2.5). Tasks: `nimble test` (release build at
+  the real node sizes and at 16 B leaves / 4 kids), `nimble testDebug`,
+  `nimble sanitize` (ASan + UBSan debug build). New CI job `voidcore`.
+- Rope ported from the spike and cleaned up: node fields private behind
+  `Rope`; summaries now carry first / last / longest line length
+  (`longestLine`, `lineLen`); one tree descent for (row, col) -> byte / char
+  (`locateLine`); `lineToChar`, `charToLine`, `lines` iterator, `&`,
+  `sliceRope`, `RopeBuilder`.
+- Changesets: `compose`, `transform` (rebase, for agent edits made against
+  an older version), `edits` iterator, `identity`; normal form keeps delete
+  before insert. Property tests: compose == sequential apply, associativity,
+  transform convergence (TP1), mapPos vs brute force.
+- Bench (`voidcore/bench/bench.nim`, same cases as the spike; spike numbers
+  from the same run in brackets): load 100 MB 78 ms (70–77), RSS 128 MB
+  (122), 200 edits 0.19 ms, typing 17.6 µs/key (21.5), random inserts
+  0.60 M/s (0.51), line fetch 0.74 µs (0.8), `:%s` 132 ms (139), find 44 ms
+  (46), regex 221 ms (230). Load/RSS cost is the longest-line summary.
+- **Milestone 3: `Document`** (`voidcore/src/voidcore/document.nim`), a port
+  of `void/core/document.py` with the same semantics: (row, col) edits in
+  code points applied in order, inverses recorded per edit, nested
+  `begin`/`commit`, empty steps vanish, identical replacement is no edit,
+  `begin(join=true)`, typing coalescing, undo tree with branches and
+  `redoChild`, `origin`, `cursorBefore`/`cursorAfter` and Vim's undo-cursor
+  rule (first non-blank uses Python's whitespace set), `maxUndo` pruning by
+  re-rooting, `modified` with an open step, `LineBlock` bulk replacement
+  (shared old/new data with its inverse; bulk listeners get it once),
+  anchors and listeners. `FileFormat` type (`fileformat.nim`; load/save
+  comes in milestone 5). Rope gains `linesAt` and `replaceLines` (per row
+  for ≤ 64 rows, else one pass over the leaves).
+  - Differences forced by Nim, documented in the module: anchors are dropped
+    explicitly (`dropAnchor`), listeners are removed by id, revision ids
+    count per document, and the undo tree links revisions by id through
+    the document (`d.parent(r)`, `d.children(r)`, `d.redoChild(r)`), so it
+    has no ref cycles: pruning frees dropped revisions at once and ORC's
+    cycle collector has nothing to do. (The first version used parent
+    refs; LeakSanitizer caught the cycle.)
+  - Tests: `tests/t_document.nim` (37: every `test_document.py` case plus
+    property tests against a string model, anchors against an offset model,
+    a listener-replay check, `replaceLines` on both rope paths).
+- **Milestone 4: differential test** `tests/test_voidcore_doc.py`: hypothesis
+  sessions (edits, `apply` changesets with bad ranges, typing runs,
+  transactions with join/origin/cursors, undo/redo, bulk line replacement,
+  anchors, `maxUndo` 1/3/1000) run on the Python `Document` and, through the
+  test-only `voidcore/tests/doc_cli.nim` (JSON lines on stdin), on the Nim
+  one; text, results, errors, listener events, anchors and the current undo
+  step must match after every step. Mutation-checked: it catches a broken
+  typing merge and a wrong whitespace set. Skips without `nim` locally;
+  the CI `voidcore` job runs it with `VOIDCORE_REQUIRE_NIM=1`.
+- Bench, Document cases on the 1M-line file (rope-only case in brackets):
+  200 edits + 200 undo + 200 redo 0.83 ms (0.22; Vim 1.2, Python 9.5),
+  typing 18.0 µs/key (17.4), `:%s/foo/bar/g` on 1M lines 236 ms of which
+  ~135 ms is the bench's naive per-line scan + `strutils.replace` (search is
+  milestone 7) and ~100 ms `replaceLines`; undo 44 ms, redo 47 ms (Python
+  195 ms, Vim 399). 100k-step history 905 B/step (875 for bare changesets).
+
+- **Milestone 5: file I/O** (`voidcore/src/voidcore/fileio.nim`), a port of
+  `void/core/fileio.py`: `loadFile` / `loadBytes` (LF, CRLF, mixed endings
+  with '\r' kept in the text, final newline, BOM, strict UTF-8 with latin-1
+  fallback, NUL-in-first-8-KB binary check, the same user-facing error
+  messages), `saveFile` (atomic: temp file in the same directory, fsync,
+  rename, directory fsync; keeps mode and owner; new files 0666 & ~umask;
+  writes through symlinks, even dangling ones; hard-linked files rewritten
+  in place), `encodeText`, `fileSignature`, plus `openDocument` and
+  `save(Document)`. Loading streams 4 MB blocks into one fixed buffer and
+  cuts leaves straight from it; it decides encoding and line ending as it
+  goes and reads again only when a guess was wrong (invalid UTF-8 after
+  valid text, or a bare LF after a CRLF start). An LF file only looks for a
+  first "\r\n" (memchr on '\r'), not at every newline.
+  - `RopeBuilder` gains `buffer`/`flush(keep)` and `cutLeaves`; leaf copies
+    use `newStringUninit` (no zero fill).
+  - Tests: `tests/t_fileio.nim` (33; the tiny-node run also uses
+    `-d:LoadBlock=5`, so CRLFs, code points and the BOM get split between
+    reads) and the differential test `tests/test_voidcore_fileio.py`
+    (hypothesis byte files through both loaders and savers, late restarts,
+    errors, links/modes, signatures; mutation-checked: it catches a
+    validator that lets surrogates through). The CI `voidcore` job runs it.
+  - Bench (`bench open|save`, 100 MB file): open 85–92 ms (raw `fromFile`
+    80–88 in the same runs; Vim 92, Python 262), RSS 128 MB; CRLF open
+    ~97 ms; worst case, invalid UTF-8 in the last byte (read twice), 200 ms;
+    save 34 ms (CRLF 39, latin-1 81), fsync included.
+- **Fixed (Python too):** a file starting with a UTF-8 BOM but holding
+  invalid UTF-8 crashed `load_file` with `UnicodeDecodeError`; it now reads
+  as latin-1 (BOM bytes become text, so it round-trips exactly). Test in
+  `tests/test_files.py`.
+- **Milestone 6: widths, graphemes, motions, text objects.**
+  - `textwidth.nim`, a port of `void/core/textwidth.py`: `charWidth`,
+    `displayChar`, `advance`, `displayWidth`, `colToX`, `xToCol`,
+    `renderSegment` (UTF-8 in, code point columns). Same per-code-point
+    widths as Python on all 0x110000 code points (checked exactly when
+    Python's Unicode version is unicodedb's 16.0, i.e. Python 3.14 as in CI;
+    Python 3.12's Unicode 15.0 differs on 189 code points whose East Asian
+    Width changed in 16.0). BMP widths come from a 64 KB table built when the
+    module loads (0.5 ms, read-only after, so any thread may read it).
+    Also `graphemeEnd` / `graphemeStart` / `graphemes` (UAX #29 extended
+    clusters with documented approximations: unicodedb has no
+    Grapheme_Cluster_Break or Extended_Pictographic data) for the P6
+    renderer; motions still move by code point, like Python.
+  - `chars.nim`: Python's `isspace` / `isalnum` / `\w` for one code point
+    (all code points checked against Python 3.14), `firstNonBlank`;
+    `document.nim` now uses it.
+  - `motions.nim`, a port of `void/edit/motions.py`: every motion except the
+    search ones (`n N * # g* g#`, which need milestone 7's search state),
+    `repeatFind` (`;` `,`), `wordUnderCursor`, lookup by the Python names
+    (`motionNamed`). Text is read through a `LineCache` (64 decoded lines;
+    the first miss loads one line, later misses an aligned block of 16 with
+    one rope slice).
+  - `textobjects.nim`, a port of `void/edit/textobjects.py`: word / WORD,
+    sentence, paragraph, quotes, blocks, tags, with visual-selection
+    extension and `visualEnd`; lookup by name (`textObjectNamed`). The tag
+    object's two regexes are matched by hand in Python's backtracking order;
+    its case-insensitive name compare uses `toLower` (Python also folds a
+    few special pairs such as U+017F).
+  - Tests: `tests/t_textwidth.nim` (16), `tests/t_motions.nim` (14), and
+    the differential tests `tests/test_voidcore_width.py` (every code point,
+    random lines through all width functions) and
+    `tests/test_voidcore_motions.py` (every motion and text object at every
+    position of random and realistic documents, with counts, operator
+    pending, find characters and visual selections; a 200-line document for
+    the line cache; neither side may raise). Mutation-checked: a one-character
+    change to quote pairing fails 4 tests. Both run in the CI `voidcore` job.
+  - Bench (`bench motions|textobjects|width`, 1M-line file, a fresh line
+    cache per key; Python spec in brackets): a motion per key 0.9 µs (1.3),
+    `100w` across 100k words 3.1 ms (36), `%` over 100k lines 11 ms (91),
+    `iw`/`i"` 1 µs, `is`/`ip` on prose 3–4 µs; worst cases that scan the
+    whole 1M-line file because no boundary exists: `ip` 0.15 s (0.19), `i(`
+    0.2 s (1.9), `it` 0.24 s, `is` 1.5 s. On code, `i(` outside any parens
+    scans back to the top of the file (as Vim and Python do): 3 ms per key
+    on a 47k-line file. Widths: 3.9 GB/s ASCII, 1.5 GB/s CJK with tabs.
+- **Fixed (Python too):** `;` repeating a `T` from column 0 searched the
+  whole line (`rfind(ch, 0, -1)` reads -1 as "from the end") and could jump
+  right; Vim stays put. Two new cases in `tests/conformance/find.toml`
+  (checked against Vim).
+
+- **Milestone 7: search and replace** (`voidcore/src/voidcore/search.nim`),
+  a port of `void/modes/search.py`: `compilePattern` (Python `re` syntax +
+  `\<` `\>` `\c` `\C`, ignorecase/smartcase), `SearchState` (`findAll` over
+  the document / rows / first per line, `ensure`, `isFresh`, `findNext`
+  wrapping both ways, `nextFrom`/`prevFrom`, `matchInfo`, `substitute`,
+  `replaceAll`, confirm mode `startConfirm`/`replaceCurrent`/`skipCurrent`/
+  `replaceRemaining`), `literalPattern` (exactly `re.escape`'s set),
+  `makeTemplate`, `splitUnescaped`, Python's template parser (`\1`,
+  `\g<name>`, octal, `\n`...; a bad template is an error only when something
+  matches, as in Python). And the search motions `n N * # g* g#` in
+  `motions.nim` (`MotionContext.search`).
+  - **nim-regex vs Python `re` parity.** Every pattern in
+    `tests/conformance/regex.toml` matches identically. A translator rewrites
+    the rest so a pattern means the same: `\w \W \s \S \b \B \< \>` become
+    Python's exact classes (`str.isalnum()`/`_`, `str.isspace()`; nim-regex
+    counts combining marks as word characters and has no U+001C–1F in `\s`),
+    `{,n}`, `X{0}` (nim-regex matched nothing), literal `{` / `}` / `]`,
+    `[` inside a class (POSIX classes in nim-regex), `[\b]`, octal escapes,
+    `(?#...)`, verbose `(?x)`, `(?a)`, global flags only at the start,
+    duplicate group names. **Remaining gaps** (each a `PatternError` or
+    documented in the module): no backreferences, atomic groups,
+    possessive quantifiers, conditionals or `\N{..}`; repeat counts over
+    32767; ASCII group names; `İ` and a few characters in caseless ranges
+    fold differently; `[\W]`/`[\S]` inside brackets use nim-regex's class;
+    after an empty match Python retries at the same place for a non-empty
+    one (`a*?`), nim-regex moves on; nim-regex 0.26.1 fails an internal
+    assertion on a lookaround inside a counted repeat (`((?<=a)x){2}`):
+    reported as a `PatternError`, or, when only Void's exact `\b`/`\<`/`\>`
+    lookarounds cause it, the pattern runs with nim-regex's word class
+    (`approx`). `\B` matches an empty line, as in Python 3.14 (not 3.12).
+    nim-regex extras `\p{Greek}`, `\x{263A}`, `\z` are accepted.
+  - **Speed.** Each pattern compiles to two regexes: the exact one and a
+    fast one with nim-regex's own `\w`/`\b`, used on ASCII text where the
+    two agree (the exact `\b` lookarounds cost 3x). Both are written so
+    nothing can match a line break (it is added to negated classes, `\s`
+    leaves it out, `^ $ \A \Z` are multi-line anchors), which changes nothing
+    inside a line and lets a whole-document search run over 64 KB chunks of
+    whole lines with exactly the per-line results (per-line calls cost
+    ~240 ns of nim-regex overhead each). Plain text skips the regex
+    (`find` over the chunk), and so does ignorecase plain ASCII text on
+    ASCII chunks (lower-cased compare). `:%s` builds each changed line once
+    from the match offsets in its chunk and hands the old lines it already
+    holds to the new `Document.replaceLinesFrom` (in place, no copies;
+    `replaceLines` now calls it, `initLineBlock` takes `sink` seqs).
+  - Bench (`bench search|subst`, 1M-line file; spike / Python / Vim in
+    brackets): find all `ipsum` 40 ms (46 / 314 / 135), `\bip\w+m\b` 216 ms
+    (230 / 1250 / 415), `\<ipsum\>` 183 ms, ignorecase `ipsum` 65 ms, no
+    match 21 ms; `:%s/foo/bar/g` 164 ms with its undo record (139 without
+    one / 195 / 399), `:%s/f(o+)/b\1r/g` 397 ms. 100 MB file: 81 ms literal,
+    433 ms regex. What's left in `:%s` is allocating 2M line strings for the
+    `LineBlock` (old and new); a packed block format would cut it if needed.
+  - Tests: `tests/t_search.nim` (15) and the differential test
+    `tests/test_voidcore_search.py` (19): random patterns from the supported
+    syntax on random lines (ASCII, Latin, combining marks, CJK, odd spaces)
+    with ignorecase/smartcase, comparing compile errors and case, spans,
+    find-all (document / rows / first only), find-next, substitute (count,
+    text, lines changed, last row, undo), confirm sessions and the search
+    motions; ~97% of queries are compared exactly, the rest fall to the
+    empty-match oracle. Plus the regex.toml patterns, a 6000-line document
+    across chunk seams, the helpers and the gaps. In the CI `voidcore` job.
+- **Fixed (Python):** `start_confirm` let `IndexError` escape for
+  `\g<name>` with an unknown group (`:s/b/\g<nope>/c` crashed the editor);
+  now a `PatternError` (test in `tests/test_regex_search.py`). Found by the
+  differential test.
+- Found with ASan: in Nim 2.2.14 (ORC), `return ""` after `result.add`
+  leaks the half-built string (minimal repro in HANDOFF.md gotchas).
+- **Milestone 8a: tokenizer and highlighter** (`voidcore/src/voidcore/syntax.nim`),
+  a port of `void/ui/syntax.py` for all five languages (Python, C, C++,
+  Rust, JavaScript): `tokenize` (stateful per line: `/* */` comments and
+  Python triple-quoted strings carry over), `detectLanguage`, and
+  `Highlighter` (per-document start-state cache cut back by every edit,
+  bulk `LineBlock` and undo/redo through the document's listeners).
+  Tokens are byte ranges + a `TokenKind` filled into a caller-owned seq,
+  so drawing a line allocates nothing; scanning runs over UTF-8 bytes and
+  only the character classes decode code points, with Python's meaning
+  (`isalpha`, `isalnum`, `isdigit` exact on all 0x110000 code points under
+  Python 3.14).
+  - Tests: `tests/t_syntax.nim` (9; the cache always equals a fresh lex
+    after random edits/undo/redo) and the differential
+    `tests/test_voidcore_syntax.py` (30): 3000 random lines from fragments
+    that hit every branch x every language x every start state, documents
+    edited through both highlighters with a small sync distance, the
+    character classes. In the CI `voidcore` job.
+  - Bench (`bench syntax <file.py>`, Void's `editor.py` repeated to 1M
+    lines): lex everything 0.76 s (Python ~7 s), one key + a 50-line view
+    38 µs, far jump + 50 lines 0.45 ms.
+- **Fixed (Python): the editor froze** on a line ending in `f"...\`: the
+  f-string lexer stopped on a backslash with nothing after it and never
+  advanced (typing `print(f"a\` hung Void on the next redraw). Test in
+  `tests/test_tokenizer.py`. Found while porting.
+- **Fixed (Python): typing after a jump into a big file was slow.** Past
+  the state cache, every visible row resynced `SYNC_LINES` (1000) lines on
+  its own, so a 50-row frame lexed 50,000 lines: ~180 ms per key at row
+  500k of a 1M-line Python file. The resync now runs once into a second
+  cache (the sync window) that the rows below reuse and extend and edits
+  cut back: < 1 ms per key. As a bonus every row on screen agrees about
+  an open string/comment (before, rows resyncing from different starts
+  could disagree). Same design in Nim (far jump 46 ms -> 0.45 ms). Tests in
+  `tests/test_tokenizer.py`.
+- `Rope.addLine(row, dst)`: one descent when the line ends inside the leaf
+  it starts in (the usual case); `Rope.line` uses it. `Document` typing +
+  50-line fetch went from 18.0 to 8.2 µs per key.
+- **Milestone 8b: fuzzy matcher** (`voidcore/src/voidcore/fuzzy.nim`), new
+  (the Python editor has none): fzf-style scoring (match, start-of-component
+  / boundary / camelCase bonuses, consecutive bonus, affine gap penalty,
+  first character x2), smart case, positions in code points for
+  highlighting. The best alignment is exact (dynamic programming over the
+  window between the first possible start and the last possible end); past
+  2^20 cells it falls back to fzf v1's greedy alignment. An ASCII byte
+  prefilter rejects most non-matches without decoding (it gives up on
+  non-ASCII text: the Kelvin sign folds to `k`). `fuzzyFilter` ranks by
+  score, then shorter, then input order.
+  - Tests: `tests/t_fuzzy.nim` (4) and `tests/test_voidcore_fuzzy.py` (12):
+    the score must equal a brute force over every alignment (1500 random
+    pattern/text sets), positions must spell the pattern and score that
+    much; smart case, code points, finder ranking examples, the greedy
+    fallback.
+  - Bench (`bench fuzzy`, 200k synthetic paths): selective queries 8–14 ms,
+    no match 7 ms, a one-letter query with 183k hits 88 ms (mostly the sort;
+    a picker will narrow the previous hits as the query grows).
+- **Milestone 8c: line diff** (`voidcore/src/voidcore/diff.nim`), new: Myers
+  (linear-space middle-snake bisection after prefix/suffix trimming, minimal
+  unless a work budget runs out, then plain replacement), patience (unique
+  line anchors by LIS, Myers between), `diffIds` for any tokens,
+  `diffChars` (in-line, code points), and `unifiedDiff` in
+  `difflib.unified_diff`'s exact format.
+  - Tests: `tests/t_diff.nim` (5) and `tests/test_voidcore_diff.py` (7):
+    every script rebuilds `b`; Myers' cost equals the LCS table's minimum
+    (2300 random cases); patience keeps a longest chain of unique anchors;
+    the classic C-functions case reads as one hunk with patience; budget
+    fallback; unified output byte-identical to difflib on difflib's own
+    opcodes (600 cases, context 0–4).
+  - Bench (`bench diff`, 1M-line file vs a copy with 1000 scattered edits):
+    Myers 196 ms, patience 428 ms; two unrelated 100k-line files: Myers
+    230 ms (budget), patience 27 ms.
+
+- **Milestone 9: the editor layer and a Nim conformance runner.** Decision:
+  port the mode layer now instead of driving motions/operators directly,
+  because the conformance suite exercises it all (counts, registers, `.`,
+  visual repeat, insert-mode auto-pairs/indent, `:s`, the search prompt)
+  and P6 needs exactly this code; P6 adds only the terminal, drawing,
+  files and tabs around it. New modules, each a port of its Python spec:
+  - `keymap.nim` (`modes/keymap.py`): Vim notation parser, `Keymap` trie
+    with bind/unbind, the default normal/visual/insert/text-object tables;
+    a bracketed paste is one key made by `pasteKey` (Python: a `Paste`
+    str subclass).
+  - `view.nim` (`core/view.py`): `Cursor` (remembered column, `$`
+    stickiness), `ViewSelection`, `Viewport`, `View` (cursor follows edits
+    through a document listener; `close` detaches it).
+  - `excmd.nim` (`modes/excmd.py`): ex ranges.
+  - `operators.nim` (`edit/operators.py`): `Region` from motions, lines and
+    selections (Vim's exclusive-linewise and `:h d` rules), `Registers`
+    (unnamed, `0`, `1`-`9` shift, `-`, named + append, `_`, read-only
+    `/ % :`; the system clipboard is a `Clipboard` hook the front end
+    supplies, nil headless), delete/yank/change/indent/dedent, put
+    (char/line/block, counts).
+  - `editor.nim` (`modes/editor.py`, the key-handling half): normal,
+    insert, visual char/line/block, `:` and `/` `?` prompts with
+    incremental search, counts, `"x`, text objects, `.` (including visual
+    repeat and the `"1p...` register walk), undo/redo, `:s` with every
+    flag and confirm, `/find/repl/g(c)`, ranged `d y > <`, `:q` family,
+    `:reg`, `:messages`, all 53 commands. Ex commands it doesn't know
+    (`:w`, `:e`...) go to an `exHook` the front end will set; headless they
+    are "Not an editor command". `newHeadless(lines, row, col)` builds one.
+  - `headless.nim` (`headless.py`): cursor markers, `runKeys`, and
+    `readKeys`, which does what `read_key` does to a key queue (ESC
+    `[200~`...`ESC [201~` = paste, ESC `[I` / `[O` = focus, otherwise the
+    peeked keys go back).
+  - `chars.nim` gains Python-exact `isprintable`, upper/lower properties,
+    `swapcase` (full case mappings), `strip`, code-point slicing.
+  - Runner `voidcore/tests/conformance.nim`: `nimble conformance`, also
+    run by `nimble test` (both node sizes) and `nimble sanitize`. Output
+    and exit code match `python -m void --headless-test`; `--json` prints
+    each case's end state, `--dump` the parsed cases. The case files are
+    read by a small TOML-subset reader (no new dependency; strings in all
+    four forms, booleans, integers, `[[case]]`). **Result: 558 of 558
+    cases pass** (release, tiny nodes, ASan/UBSan, no leaks).
+  - Tests: `tests/t_editor.nim` (18: keymap, ranges, registers with a
+    clipboard hook, key reader, editor flows, `exHook`, message cap,
+    `close`) and the differential `tests/test_voidcore_editor.py` (18):
+    2000 random key sessions (motions, operators, text objects, registers,
+    insert text with Unicode, visual modes, `.`, undo/redo, 41 ex commands
+    including confirm and unusual delimiters, searches and replaces,
+    pastes, focus events) run through both editors and must end in the
+    same text, cursor and remembered column, mode, modified, running,
+    command line, registers, messages, search query, selection, pager and
+    undo/redo state; every conformance case must give the same end state
+    in both (pass or fail alike); the TOML reader must equal `tomllib` on
+    all case files. Mutation-checked: an auto-pair rule, the `J` spacing
+    rule and the normal-mode cursor clamp each fail it. In the CI
+    `voidcore` job.
+  - Bench (`bench editor`, row 500k of the 1M-line file, each key plus a
+    50-line fetch as a frame would do): typing 13.7 µs/key p50 (18.6 p99),
+    motions 10 µs, `x u` 11 µs, `ciw` + `.` 10 µs (34 p99), `Vjjd u`
+    9.4 µs; `/ipsum<CR>` 40 ms (a whole-file find), `n` microseconds;
+    `:%s/ipsum/IPSUM/g` through the editor 173 ms (Vim 399), its undo
+    55 ms. The Python app is ~52 µs per key + frame.
+  - A whole-file range (`:%s`) passes no row list to `substitute`, so it
+    takes the chunked whole-document path: first version 845 ms.
+- **Fixed (Python): a special key right after ESC was lost in headless
+  runs.** `read_key` peeks after ESC for a paste or focus sequence and puts
+  the peeked keys back; a special key (`KEY_DC`) went back through
+  `curses.ungetch`, which can't reach `FakeScreen`, so `<Esc><Del>` in a
+  conformance case or test dropped the `<Del>`. `FakeScreen.unget_key`
+  now takes it (the real terminal path is unchanged). Test in
+  `tests/test_headless.py`.
+- **Fixed (Python): a non-ASCII digit crashed the editor.** Counts took any
+  `str.isdigit()` character, and `int("²")` then raised. Counts are ASCII
+  digits now (as in Vim; Nim the same), and so are ex range numbers
+  (`excmd.py`; Python's `\d` matched other scripts' digits). Test in
+  `tests/test_headless.py`.
+- **P5 wrap-up: the core against the §2.4 targets** (1M-line / 100 MB files,
+  2026-11-27; spike / Vim 9.2 in brackets): open 100 MB 84–89 ms (77 / 92),
+  RSS 128 MB (120 / 139); 200 edits + undo + redo 0.81 ms (0.3 / 1.2);
+  typing + 50-line fetch 8.1 µs/key through `Document`, 13.7 µs through the
+  whole editor (21.5); `:%s/foo/bar/g` 170 ms core, 173 ms through `:%s`
+  (139 / 399); find all 39 ms (46 / 135); regex `\bip\w+m\b` 192 ms
+  (230 / 415). Every target holds; the `Document` undo bookkeeping costs
+  `:%s` ~30 ms over the bare rope. Not done, by plan: the `SnapshotReader`
+  (with its TSan test) waits for the first background reader (P7 agent or
+  a background parse); UTF-16 summaries were cut (compute on demand).
+
+## Phase 4: Nim spike + agent-eval harness (commit 22ce1e9, pushed, not tagged)
 
 No change to the editor itself (`void/`); all new code is throwaway spike
 code or a dev tool.

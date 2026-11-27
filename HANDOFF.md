@@ -1,6 +1,8 @@
-# HANDOFF — Void editor rework (start of P5)
+# HANDOFF — Void editor rework (P5 done, uncommitted; P6 next)
 
-Written 2026-11-26 at the end of session 6 (P4 Nim spike + agent-eval harness).
+Written 2026-11-26 at the end of session 6 (P4 Nim spike + agent-eval harness);
+§2.3 updated each session since (latest: session 13, 2026-11-27, milestone 9 +
+P5 wrap-up: **P5 is done**, waiting for the owner's word on committing).
 **Read this file top to bottom, then `CLAUDE.md`, then start at §2.** History
 is in `CHANGELOG.md`; the P4 numbers and reasoning are in `spike/REPORT.md`.
 
@@ -15,20 +17,24 @@ is in `CHANGELOG.md`; the P4 numbers and reasoning are in `spike/REPORT.md`.
   real model runs**: the Nim spike proved the buffer design, and the
   agent-eval harness is built but not run.
 - **Gate G3 = YES (owner, 2026-11-26):** build the Nim core (P5) on the
-  persistent B-tree rope with changesets. **You are starting P5.**
+  persistent B-tree rope with changesets. **P5 is done** (session 13): the
+  `voidcore/` package passes all 558 conformance cases through its own
+  editor layer and every differential test against Python. It is
+  **uncommitted**: the owner said they'd ask about committing at the end of
+  P5. Next: P6 (§2.5).
 - **Hard rule right now: do not touch llama.cpp, any model or the GPU** until
   the owner says go (§3).
-- The P4 work is committed locally, **not pushed** (the owner said commit,
-  don't push).
+- The P4 commit (`22ce1e9`) is pushed to `origin/main` (owner asked, 2026-11-26).
 
 Verify the tree in about a minute:
 
 ```bash
 cd /home/crybash/crybash/pythonprojects/Void
-uv run --extra dev pytest -q                                                 # 989 passed (~50 s)
-uv run --extra dev python -m void --headless-test tests/conformance/*.toml   # 556 passed, 0 failed
-uv run --extra dev python tests/vim_oracle.py tests/conformance/*.toml       # 525 agree, 0 differ, 31 skipped
+uv run --extra dev pytest -q                                                 # 1099 passed, 3 skipped (~85 s)
+uv run --extra dev python -m void --headless-test tests/conformance/*.toml   # 558 passed, 0 failed
+uv run --extra dev python tests/vim_oracle.py tests/conformance/*.toml       # 527 agree, 0 differ, 31 skipped
 nim --version                                                                # 2.2.14 (choosenim)
+cd voidcore && nimble test        # 173 Nim tests + 558 conformance cases, x 2 node sizes (~1 min)
 cd spike/rope && nim c -r --hints:off -d:LeafMax=16 -d:MaxKids=4 test_rope.nim   # 9 OK
 ```
 
@@ -41,7 +47,7 @@ cd spike/rope && nim c -r --hints:off -d:LeafMax=16 -d:MaxKids=4 test_rope.nim  
 | P0 safety net, P1 bug fixes, P2 restructure, P3 Vim fundamentals | done, tag `v0.3.0-beta.1` (pushed) |
 | P4 Nim spike | **done**: `spike/` + `spike/REPORT.md`; G3 = yes |
 | P4 agent-eval harness | **built, tested against a fake server, never run** (`tools/agent_eval/`) |
-| P5 Nim core library `voidcore` | **next (you)** |
+| P5 Nim core library `voidcore` | **done, uncommitted** (milestones 1–9 + wrap-up) |
 | P6 Nim front end + switch-over | gate G4 needs the owner's yes |
 | P7 local-LLM agent (llama.cpp) | after Nim (D5, recommended) |
 | P8 IDE features + Python scripting, P9 unique features + benchmark | later |
@@ -98,6 +104,89 @@ reproducing the Python `Document` contract exactly. Contents:
   after the new text**. `mapSorted` maps many anchors in one pass.
 
 ### 2.3 Suggested milestones (each: tests green + bench vs targets)
+
+**Status (session 13, 2026-11-27): milestones 1–9 and the wrap-up done,
+uncommitted.** `voidcore/` builds; `cd voidcore && nimble test` (173 tests +
+the conformance suite, x 2 node sizes, ~1 min), `nimble conformance` and
+`nimble sanitize` pass; CI job `voidcore` (not yet run on GitHub) also runs
+the nine differential tests (doc, fileio, width, motions, search, syntax,
+fuzzy, diff, editor). Bench: `nim c -d:release
+-o:bench/bench bench/bench.nim` then `bench/bench <case>
+../bench/.data/<file>` (Document cases: `docedits doctyping docsubst
+dochistory`; `search subst`; `syntax <file.py>`, `fuzzy`, `diff <file>`);
+numbers in CHANGELOG.md.
+- Milestone 3: `src/voidcore/document.nim` (+ `fileformat.nim`); the
+  module header lists the four API differences Nim forces (explicit
+  `dropAnchor`, listener ids, per-document revision ids, undo tree linked
+  by id via `d.parent/children/redoChild`, no ref cycles).
+- Milestone 4: `tests/test_voidcore_doc.py` (repo root) drives
+  `voidcore/tests/doc_cli.nim` against the Python Document.
+- Milestone 5: `src/voidcore/fileio.nim` (`loadFile`, `loadBytes`,
+  `saveFile`, `encodeText`, `fileSignature`, `openDocument`, `save`);
+  `tests/t_fileio.nim`; `tests/test_voidcore_fileio.py` (repo root) drives
+  `voidcore/tests/fileio_cli.nim` (built with `-d:LoadBlock=5` and tiny
+  nodes) against `void/core/fileio.py`. Bench cases `open`, `save`: open
+  100 MB 85–92 ms (Vim 92), RSS 128 MB. Fixed in Python too: BOM + invalid
+  UTF-8 crashed `load_file`; now latin-1.
+- Not done from milestone 2: a `SnapshotReader` (+ TSan test) — do it when
+  the first background reader appears.
+- Milestone 6: `src/voidcore/{textwidth,chars,motions,textobjects}.nim`;
+  `tests/t_textwidth.nim`, `tests/t_motions.nim`; differential
+  `tests/test_voidcore_width.py` (drives `voidcore/tests/width_cli.nim`) and
+  `tests/test_voidcore_motions.py` (drives `voidcore/tests/motions_cli.nim`).
+  Exact all-code-point checks run only on Python 3.14 (Unicode 16.0, same
+  as unicodedb); the project venv is 3.12, so run them with
+  `UV_PROJECT_ENVIRONMENT=<scratch dir> uv run --python 3.14 --extra dev pytest ...`
+  (don't pass `--python 3.14` without it: uv rebuilds `.venv`). Bench cases
+  `motions`, `textobjects`, `width`; numbers in CHANGELOG.md.
+  Perf follow-ups if they ever
+  matter: `is` worst case 1.5 s on a 1M-line file with no sentence end
+  (per-char cost in `findsent`); `i(` outside parens scans to the file top
+  like Vim (3 ms/key on 47k lines); `it` joins the whole text like Python.
+- Milestone 7: `src/voidcore/search.nim` (patterns, `SearchState`,
+  substitute, confirm) + the search motions in `motions.nim`
+  (`MotionContext.search`); `tests/t_search.nim`; differential
+  `tests/test_voidcore_search.py` (drives `voidcore/tests/search_cli.nim`).
+  The module header lists the nim-regex gaps; CHANGELOG.md has the parity
+  work, the design (exact + ASCII-fast regex pair, line-break-free
+  translation so whole-document search runs over 64 KB chunks) and numbers
+  (find 40 ms, regex 216 ms, `:%s` 164 ms on 1M lines). Python fix:
+  `start_confirm` let `IndexError` escape for `\g<unknown>`.
+  Possible follow-up: `:%s` spends most of its time allocating the
+  `LineBlock`'s 2M line strings; a packed block format would help if needed.
+- Milestone 8 (session 12): `src/voidcore/syntax.nim` (all five
+  languages, `Highlighter` with a sync window), `fuzzy.nim` (new: exact
+  DP alignment, fzf-style scores), `diff.nim` (new: Myers + patience,
+  `unifiedDiff` = difflib's format); `Rope.addLine` (one-descent line
+  fetch). Tests `t_syntax/t_fuzzy/t_diff.nim`; differential
+  `tests/test_voidcore_syntax.py` (vs `void/ui/syntax.py`),
+  `test_voidcore_fuzzy.py` (vs a brute-force oracle: Python has no fuzzy
+  matcher), `test_voidcore_diff.py` (LCS minimality, difflib format).
+  Python fixes: the f-string lexer hung on `f"a\` at end of line; far
+  jumps resynced 1000 lines per visible row (~180 ms per key at row 500k).
+  Follow-ups if they matter: a one-letter fuzzy query on 200k paths is
+  88 ms (mostly the sort: narrow the previous hits incrementally in the
+  picker); diffing 1M lines spends most of its 196 ms interning strings.
+- Milestone 9 (session 13): decided to **port the mode layer now** (the
+  suite exercises all of it and P6 needs exactly this code):
+  `src/voidcore/{keymap,view,excmd,operators,editor,headless}.nim`; runner
+  `tests/conformance.nim` (own TOML-subset reader, checked against
+  tomllib) passes **558/558**; differential `tests/test_voidcore_editor.py`
+  (2000 random key sessions + every case vs the Python editor);
+  `tests/t_editor.nim`; `bench editor` (~10–14 µs per key incl. a 50-line
+  fetch; `:%s` 173 ms). What the editor leaves to P6 is listed at the top of
+  `editor.nim`: files/tabs' names/journal/persistent undo/external changes
+  (unknown ex commands go to `Editor.exHook`), terminal + finder, the
+  clipboard (`Registers.clipboard` hook), paste arrives as `pasteKey`.
+  Python fixes: special key after ESC lost in headless runs
+  (`FakeScreen.unget_key`); non-ASCII digit crashed counts; ex range
+  numbers ASCII-only.
+- P5 wrap-up: every §2.4 target holds (numbers in CHANGELOG.md).
+  Deferred by plan: `SnapshotReader` + TSan test (first background
+  reader), UTF-16 summaries (cut).
+**Resume at: ask the owner about committing P5** (they said they would ask
+at the end of P5; don't commit unasked), **then start P6** (§2.5).
+
 1. **Package skeleton.** `voidcore/` at the repo root (`voidcore.nimble`,
    `src/voidcore/*.nim`, `tests/`). Pin Nim 2.2.14 in the nimble file. Deps:
    `regex` 0.26.1 and `unicodedb` 0.13.2 (both already in `~/.nimble/pkgs2`);
@@ -169,8 +258,21 @@ the spike, so expect some slowdown, but stay well under Vim.
 `spike/rope/run_bench.py` writes a full table; `bench/run.py` runs the
 Python app + Vim.
 
-### 2.5 After P5
-P6 (Nim front end) starts from `spike/term/term.nim`, our own terminal layer:
+### 2.5 After P5: P6, the Nim front end
+P6 wraps `voidcore`'s `Editor` (already the whole mode layer: keys in,
+state out, no I/O) in a terminal program. Still to build, from the Python
+`ui/` + `app.py` + the file half of `modes/editor.py`: the main loop and
+drawing (gutter, status bar, tab bar, selections, search highlights,
+syntax colours through `syntax.nim`'s `Highlighter`), file open/save
+through `fileio.nim` behind `Editor.exHook` (`:w :e :saveas :wq :x :wa`
+...), tabs with file names, the crash journal and persistent undo (both
+under `$XDG_STATE_HOME/void/`, 0700/0600, privacy rules in §4), external
+change checks, the clipboard tool hook, the inline terminal (Ctrl-T) and
+file finder (Ctrl-F, with `fuzzy.nim`), config (parsetoml) and user
+keybinds (`keymap.nim` has bind/unbind; port `apply_user_keys`). Keep the
+conformance runner green and add pty smoke tests like
+`tests/test_smoke_pty.py`. The terminal layer starts from
+`spike/term/term.nim`:
 - raw mode and an input parser (keys + modifiers, SS3/CSI, kitty `CSI u`,
   bracketed paste, focus, SGR mouse, ESC timeout);
 - a cell grid with wide chars, clusters, truecolor and undercurl;
@@ -253,7 +355,6 @@ does (`spike/toml/`). **G4 (switch-over) needs the owner's explicit yes.**
   D10 `:w` with pending agent hunks (rec. ask);
 - unique-feature picks (rec. #1, #2, #3, #13, #16 in the plan);
 - whether to keep `uv.lock` committed;
-- whether to push the P4 commit.
 
 ---
 
@@ -281,7 +382,12 @@ does (`spike/toml/`). **G4 (switch-over) needs the owner's explicit yes.**
 
 ```
 void/                Python editor (the spec for the Nim build); architecture in CLAUDE.md
-tests/               pytest (989), conformance/*.toml (556 cases), vim_oracle.py, vim_casegen.py,
+voidcore/            P5 Nim core: src/voidcore/{rope,changeset,document,fileformat,fileio,
+                     textwidth,chars,motions,textobjects,search,syntax,fuzzy,diff,
+                     keymap,view,excmd,operators,editor,headless}.nim,
+                     tests/t_*.nim + {doc,fileio,width,motions,search,syntax,fuzzy,diff,editor}_cli.nim
+                     (differential drivers), tests/conformance.nim (suite runner), bench/
+tests/               pytest (1099), conformance/*.toml (558 cases), vim_oracle.py, vim_casegen.py,
                      test_agent_eval.py (harness vs fake server)
 bench/run.py         Python app vs Vim benchmarks -> bench/results/*.md (data in bench/.data, git-ignored)
 spike/               P4 throwaway Nim code + REPORT.md (binaries git-ignored by spike/.gitignore)
@@ -332,6 +438,43 @@ tools/agent_eval/    eval harness (Python dev tool, not packaged): tasks.py, for
   file first; import dependencies with a path (`buffer_backends/rope`).
 - Benchmarks: one case per process (peak RSS is monotonic). The spike's
   random-insert case is fragmentation-sensitive.
+- **ORC leak in Nim 2.2.14 (2)**: `return ""` after `result.add ...` leaks
+  the half-built string (`proc f(q: string): string = (for c in q: (if c ==
+  '.': return ""); result.add c)`; ASan: 11 bytes). Build into a local and
+  assign `result` at the end, or use a bare `return` when `result` is still
+  empty (`search.nim` `plainText`).
+- **nim-regex 0.26.1** fails an internal assertion (a `Defect`, not a
+  `RegexError`) on a lookaround inside a counted repeat: `((?<=a)x){2}`,
+  `((?=a)){2}`. `search.nim` `compileRegex` catches it. Its `findAll` with
+  `start` treats `^`/lookbehind like Python's `pos` (good), and strutils
+  `find(s, c, start, last)` reads `last = -1` as "to the end": guard empty
+  ranges.
+- **ORC leak in Nim 2.2.14**: a `{.discardable.}` proc returning a `ref`,
+  called as the one-line body of a `while` (`while c: d.commit()`), leaks
+  the result. Write `discard` explicitly (repro in session 8: plain
+  statement and explicit discard are fine).
+- `lent` can't return an `if` expression; index an array instead
+  (`LineBlock.oldLines`).
+- `let c = someGlobalArray[i]` **copies** the object (seqs and strings
+  inside it too): in a hot proc that ran per line it cost more than the
+  lexing. Use `template c: untyped = someGlobalArray[i]` (`syntax.nim`).
+- An `openArray` parameter can't be bound to a `let`; name the parameter
+  what the body uses instead.
+- `include`, `out` are keywords: don't name variables after the Python ones
+  (`textobjects.nim` uses `around` for Python's `include`).
+- A closure can't capture a `lent` loop variable (`for (a, b) in [...]`):
+  copy it to a `let` first.
+- The Write tool turns `\uXXXX` escapes into literal (often invisible)
+  characters; check new test files and rewrite them as escapes.
+- The pytest that builds Nim must pass the real `HOME` to `nim`:
+  `tests/conftest.py` points HOME at a temp dir, which hides choosenim's
+  toolchain.
+- Don't name an exception `KeyError` (or any system name): every module
+  that imports yours gets "ambiguous identifier" (`keymap.nim` uses
+  `KeyNameError`).
+- The editor's register callbacks (`"/ "% ":`) close over the `Editor`;
+  call `ed.close()` when done (it also detaches the views' listeners).
+  ORC would collect the cycle anyway, but `close` makes it immediate.
 - Read `spike/REPORT.md` §5 for smaller notes.
 
 **Harness**
@@ -354,6 +497,9 @@ uv run void somefile.py
 cd spike/rope && nim c -r -d:LeafMax=16 -d:MaxKids=4 test_rope.nim
 python3 spike/rope/run_bench.py                                    # leaf sweep -> spike/rope/results.md
 cd spike/term && nim c -r test_term.nim && nim c -d:release demo.nim && python3 pty_test.py ./demo
+# Nim core
+cd voidcore && nimble test && nimble conformance && nimble sanitize
+nim c -d:release -o:bench/bench bench/bench.nim && bench/bench editor ../bench/.data/1m_lines.txt
 # Agent eval (ONLY after the owner's go)
 uv run python -m tools.agent_eval --base-url http://127.0.0.1:8080 --tasks msg-warning --formats tool
 ```

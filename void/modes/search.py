@@ -394,6 +394,8 @@ class SearchState:
             self.pattern.sub(template, "")            # catches bad escapes early
         except re.error as e:
             raise PatternError(f"invalid replacement: {e.msg}") from None
+        except IndexError as e:                       # \g<name> for an unknown group
+            raise PatternError(f"invalid replacement: {e}") from None
         self.replacement, self.template = replacement, template
         if self.matches:
             self.confirming = True

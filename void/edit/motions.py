@@ -303,7 +303,10 @@ def change_word(doc, cursor, ctx):
 def _find_in_line(line, col, char, count, forward):
     """Column of the count-th `char` after (or before) `col`, or None."""
     for _ in range(count):
-        col = line.find(char, col + 1) if forward else line.rfind(char, 0, col)
+        if forward:
+            col = line.find(char, col + 1)
+        else:   # a repeated T at column 0 starts at -1: not Python's "from the end"
+            col = line.rfind(char, 0, col) if col > 0 else -1
         if col == -1:
             return None
     return col

@@ -225,8 +225,12 @@ def _tokenize_fstring(line, i, quote):
             continue
         
         str_start = j
-        
-        while j < len(line) and line[j] != quote and line[j] != "{" and line[j] != "\\":
+
+        # A backslash ends the run only when it escapes something; a lone one
+        # at the end of the line is plain text (stopping on it never advanced
+        # and hung the editor on lines like `f"a\`).
+        while j < len(line) and line[j] != quote and line[j] != "{" and not (
+                line[j] == "\\" and j + 1 < len(line)):
             j += 1
         tokens.append((line[str_start:j], COLOR_STRING))
     
@@ -430,7 +434,10 @@ class Highlighter:
     The lexer state at the start of each line is cached; an edit drops the
     cached states below the edited line. Far jumps resync from SYNC_LINES
     above the target instead of lexing the whole file (like Vim's
-    `syn sync minlines`).
+    `syn sync minlines`). The resync runs once: its states go into a second
+    cache (the sync window) that the rows below reuse and extend, so a
+    screenful after a jump lexes SYNC_LINES + its own rows, and every row of
+    it agrees on what is open.
     """
 
     SYNC_LINES = 1000
@@ -439,38 +446,49 @@ class Highlighter:
         self.doc = doc
         self.lang = lang
         self._states = [None]      # _states[i] = state at the start of line i
+        self._win_start = 0        # sync window: _win[i] = state at the start
+        self._win = []             # of line _win_start + i, assuming None at _win_start
         if lang is not None:
             doc.add_listener(self._on_edit, bulk=self._on_lines)
 
     def close(self):
         self.doc.remove_listener(self._on_edit)
 
+    def _invalidate(self, row):
+        del self._states[row + 1:]
+        if row < self._win_start:
+            self._win = []
+        else:
+            del self._win[row + 1 - self._win_start:]
+
     def _on_edit(self, edit, inserted_end):
-        del self._states[edit.start[0] + 1:]
+        self._invalidate(edit.start[0])
 
     def _on_lines(self, changes):
-        del self._states[changes.rows[0] + 1:]
+        self._invalidate(changes.rows[0])
 
     def start_state(self, row):
         states, doc, lang = self._states, self.doc, self.lang
         if row < len(states):
             return states[row]
         if row - len(states) > self.SYNC_LINES:
-            state = None
-            for r in range(row - self.SYNC_LINES, row):
-                state = tokenize(doc[r], lang, state)[1]
-            return state
+            return self._far_state(row)
         while len(states) <= row:
             r = len(states) - 1
             states.append(tokenize(doc[r], lang, states[r])[1])
         return states[row]
 
+    def _far_state(self, row):
+        win, base = self._win, self._win_start
+        if not win or row < base or row - (base + len(win)) >= self.SYNC_LINES:
+            base = self._win_start = row - self.SYNC_LINES
+            win = self._win = [None]
+        doc, lang = self.doc, self.lang
+        while base + len(win) <= row:
+            win.append(tokenize(doc[base + len(win) - 1], lang, win[-1])[1])
+        return win[row - base]
+
     def tokens(self, row):
         if self.lang is None:
             return [(self.doc[row], COLOR_NORMAL)]
         return tokenize(self.doc[row], self.lang, self.start_state(row))[0]
-
-
-
-
-

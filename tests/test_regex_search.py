@@ -90,6 +90,15 @@ def test_bad_replacement_raises():
         SearchState().substitute(Document(["abc"]), "b", r"\9")
 
 
+def test_unknown_group_name_in_confirm_is_a_pattern_error():
+    # re raises IndexError (not re.error) for \g<name>; it used to escape
+    with pytest.raises(PatternError, match="unknown group name"):
+        SearchState().start_confirm(Document(["abc"]), "b", r"\g<nope>")
+    ed = make_editor("|abc")
+    feed(ed, r":s/b/\g<lt>nope>/c<CR>")
+    assert not ed.search.confirming and ed.doc.lines == ["abc"]
+
+
 def test_zero_width_matches():
     s = SearchState()
     doc = Document(["ab", "c"])

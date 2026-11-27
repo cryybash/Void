@@ -23,7 +23,7 @@ editors in a published benchmark.
   exception: the crash journal is on by default, like Vim). Clipboard/OSC 52,
   shell, agent and plugins never send buffer text anywhere unasked. Test it.
 - **Never commit or push unless asked.** Tag `v0.3.0-beta.1` (pkg `0.3.0b1`, P3) is pushed;
-  the P4 commit after it is local only (owner: commit, don't push). 1.0 at G4.
+  the P4 commit `22ce1e9` is pushed too (2026-11-26). 1.0 at G4.
 - **Hands off llama.cpp and the GPU until the owner says go.** The owner is
   running their own model tests with it; do not start, stop, configure, query
   or benchmark llama.cpp, its server or any model, and don't run GPU work.
@@ -47,7 +47,7 @@ editors in a published benchmark.
 | P2 | Restructure: Document/View/Editor, changeset undo tree, keymap trie, highlighter, Screen, event loop | done |
 | P3 | Vim fundamentals (text objects, f/t, %, *, a/A/I, r, J…), clipboard, swap journal, external-change detection, regex search, user keybinds | done |
 | P4 | Nim spike (rope vs piece tree) + agent eval harness → gate G3 | done: spike + `spike/REPORT.md`, **G3 = yes**; eval harness built (`tools/agent_eval/`), real runs wait for the llama.cpp go |
-| P5 | Nim core library `voidcore` with the same Document API; Nim conformance runner | **next** (plan: HANDOFF.md §2) |
+| P5 | Nim core library `voidcore` with the same Document API; Nim conformance runner | **done, uncommitted** (2026-11-27): rope, changesets, Document, file I/O, widths, motions, text objects, search/replace, highlighter, fuzzy, diff, and the editor mode layer (keymap, operators, registers, Editor); 558/558 conformance cases through the Nim runner; every part differential-tested vs Python; all §2.4 targets hold |
 | P6 | Nim front end, themes, switch-over → gate G4 | |
 | P7 | Local-LLM agent (llama.cpp server) editing the live buffer (default model `Abiray/Qwen3.6-35B-A3B-heretic-Q4_K_M-GGUF:Q4_K_M`, MoE that fits in 16 GB; swappable via `:model` + config) | |
 | P8 | IDE features + Python scripting layer (nimpy / JSON-RPC plugins) | |
@@ -86,13 +86,18 @@ void/
   modes/excmd.py    ex ranges: parse_range (N . $ % '<,'> offsets, A,B / A;B)
   modes/search.py   regex patterns (Python re + \< \> \c \C), SearchState (find_all/ensure/find_next,
                     substitute with rows/flags, confirm), plain-text fast paths
-  ui/syntax.py      LANGUAGES, stateful tokenize(line, lang, state), Highlighter (state cache per doc)
+  ui/syntax.py      LANGUAGES, stateful tokenize(line, lang, state), Highlighter (state cache per doc
+                    + sync window for far jumps)
   ui/display.py     drawing helpers (tab bar, gutter, lines, status bar, selections)
   ui/screen.py      CursesScreen, FakeScreen (grid, for frame tests)
   ui/eventloop.py   selectors on stdin + terminal pipes + timers + self-pipe wake(); SIGWINCH via wake
   ui/input.py       read_key (get_wch, bracketed paste -> Paste, focus events FOCUS_IN/OUT)
   ui/messages.py    status message + :messages history
   ui/splash.py, ui/aesthetics.py (HUD)   features/terminal.py (inline shell), features/file_finder.py
+voidcore/           P5 Nim core (no UI): rope, changeset, document, fileio, textwidth, motions,
+                    textobjects, search, syntax, fuzzy, diff, keymap, view, excmd, operators,
+                    editor (the whole mode layer; files/terminal/clipboard are P6 hooks), headless;
+                    tests/conformance.nim runs the suite; tests/*_cli.nim drive the differential tests
 spike/              P4 throwaway Nim: rope/ (rope + changeset + bench), threads/, term/ (terminal
                     layer for P6), toml/; REPORT.md has every number and decision
 tools/agent_eval/   eval harness for the local LLM (Python dev tool, not packaged; fake server in tests)
@@ -125,10 +130,10 @@ tools/agent_eval/   eval harness for the local LLM (Python dev tool, not package
   command runs). Idle CPU ≈ 0 (pty test asserts it).
 
 ## Testing
-- `uv run --extra dev pytest -q` → 989 pass (~50 s; pty smoke tests ~30 s of it;
+- `uv run --extra dev pytest -q` → 1099 pass, 3 skipped (~85 s; the 3 exact all-code-point checks need Python 3.14; pty smoke tests ~30 s of it;
   `test_agent_eval.py` ~10 s).
   Fast loop: `--ignore=tests/test_smoke_pty.py`.
-- Conformance: `tests/conformance/*.toml` (556 cases: editing, motions, find, commands, search,
+- Conformance: `tests/conformance/*.toml` (558 cases: editing, motions, find, commands, search,
   search_word, visual, visual_repeat, undo, grammar, textobjects, registers, regex), implementation-neutral so the Nim build reuses them.
   Format: `before = "foo b|ar"` (`|` = cursor), `keys = "ciwX<Esc>"` (Vim
   notation), `after`, optional `mode`, `modified`, strict `xfail = "reason"`,
@@ -143,11 +148,27 @@ tools/agent_eval/   eval harness for the local LLM (Python dev tool, not package
 - Scratch scripts must set `os.environ["HOME"] = tempfile.mkdtemp()` before
   importing `void` (settings read `~` at import).
 - Bench: `uv run --extra dev python bench/run.py --label NAME` → `bench/results/`.
+- Nim core: `cd voidcore && nimble test` (release, real + tiny node sizes, includes the
+  conformance suite through `tests/conformance.nim`), `nimble conformance`, `nimble sanitize` (ASan/UBSan).
+  Differential: `tests/test_voidcore_doc.py` runs random sessions on the Python and Nim
+  Documents, `tests/test_voidcore_fileio.py` random byte files through both loaders/savers,
+  `tests/test_voidcore_width.py` / `test_voidcore_motions.py` widths, motions and text
+  objects, `tests/test_voidcore_search.py` patterns (nim-regex vs `re`), find, substitute,
+  confirm, search motions, `tests/test_voidcore_syntax.py` tokenizer + highlighter vs
+  `void/ui/syntax.py`, `test_voidcore_fuzzy.py` (brute-force oracle), `test_voidcore_diff.py`
+  (LCS minimality, difflib format) and `test_voidcore_editor.py` (2000 random key sessions +
+  every conformance case through both editors; Nim TOML reader vs tomllib)
+  (all skip without `nim`; CI sets `VOIDCORE_REQUIRE_NIM=1`).
 
 ## Nim spike numbers (core only, 999 B leaves; spike/rope/results.md)
 open 100 MB 77 ms (Vim 92), RSS 120 MB (Vim 139), 200 edits+undo+redo 0.3 ms
 (Vim 1.2), typing+50 line fetch 21.5 µs/key, :%s 139 ms (Vim 399), find 46 ms
 (Vim 135), regex find 230 ms (Vim 415). These are the bars P5 must keep.
+
+## Current numbers, Nim core (end of P5, 1M-line / 100 MB files; CHANGELOG.md "P5 wrap-up")
+open 100 MB 84–89 ms, RSS 128 MB; 200 edits+undo+redo 0.81 ms; typing + 50-line fetch
+8.1 µs/key (Document), 10–14 µs/key through the whole Editor; :%s 170 ms (173 via the
+editor); find 39 ms; regex 192 ms. All under the spike bars' Vim columns.
 
 ## Current numbers, Python app (end of P3, 1M-line file unless noted; bench/results/2026-11-26-phase3.md)
 keystroke + frame ~52 µs warm (P2 68 µs cold); 200 edits 8–13 ms; open 100 MB
@@ -155,17 +176,14 @@ keystroke + frame ~52 µs warm (P2 68 µs cold); 200 edits 8–13 ms; open 100 M
 find-all 2× Vim, regex find-all 3.3× Vim.
 
 ## Immediate next steps (details in HANDOFF.md §2)
-1. P5: create `voidcore/` (Nim 2.2.14 nimble package), port `spike/rope/`
-   (999 B leaves, 16 kids, ORC, changeset undo), then `Document` with the exact
-   Python semantics, differential tests against `void/core/document.py`, file
-   I/O, widths, motions/text objects, nim-regex search, highlighter, conformance
-   driver. Benchmark each milestone.
+1. P5 is done and uncommitted: ask the owner about committing (they said they
+   would ask at the end of P5), then start P6, the Nim front end around
+   `voidcore`'s `Editor` (HANDOFF.md §2.5). G4 (switch-over) needs their yes.
 2. Agent eval (`tools/agent_eval/`): only after the owner says llama.cpp is free.
 
 ## Open decisions for the owner
 When llama.cpp is free for Void; extra eval models; G4 (later); D4 agent freedom
 (rec. write-and-review); D5 agent after Nim (rec.); D10 `:w` with pending agent
-hunks (rec. ask); unique-feature picks (rec. #1, #2, #3, #13, #16 in the plan);
-push the P4 commit?
+hunks (rec. ask); unique-feature picks (rec. #1, #2, #3, #13, #16 in the plan).
 Decided 2026-11-26: swap journal on by default; D9 = Python `re` syntax; Nim
 2.2.14; agent backend llama.cpp; G3 = yes; moe comparison skipped.

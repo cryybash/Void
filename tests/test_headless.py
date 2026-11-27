@@ -27,3 +27,19 @@ def test_cursor_marker_required_once():
         split_cursor("no marker")
     with pytest.raises(ValueError):
         split_cursor("|two|")
+
+
+def test_special_key_after_esc_is_not_lost():
+    # read_key peeks after ESC for a paste or focus event; a special key it
+    # peeked must be put back (curses.ungetch can't reach FakeScreen)
+    from void.headless import run_keys
+    assert run_keys("a|bc", "<Esc><Del>").text() == "a|c"
+    assert run_keys("a|bc", "i<Esc><Right>x").text() == "a|c"
+
+
+def test_non_ascii_digit_is_not_a_count():
+    # "²".isdigit() is True but int("²") fails: counts are ASCII digits only
+    from void.headless import run_keys
+    result = run_keys("a|bc", "²x")
+    assert result.text() == "a|c"
+    assert result.mode == "normal"

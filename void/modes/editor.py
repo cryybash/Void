@@ -52,6 +52,7 @@ VISUAL_MODES = {"char": "visual", "line": "visual-line", "block": "visual-block"
 AUTO_PAIRS = {"(": ")", "[": "]", "{": "}", '"': '"', "'": "'"}
 CLOSERS = set(AUTO_PAIRS.values())
 QUOTES = {'"', "'"}
+_DIGITS = "0123456789"     # count keys: ASCII digits only (int("²") would crash)
 
 
 def _is_word_char(ch):
@@ -736,7 +737,7 @@ class Editor:
         if self._register_key(k):
             return
 
-        if not self._seq and len(k) == 1 and k.isdigit() and (k != "0" or self._count):
+        if not self._seq and len(k) == 1 and k in _DIGITS and (k != "0" or self._count):
             self._count += k
             return
 
@@ -998,7 +999,7 @@ class Editor:
     def _save_change(self):
         keys = self._rec
         i = 0
-        while i < len(keys) and len(keys[i]) == 1 and keys[i].isdigit():
+        while i < len(keys) and len(keys[i]) == 1 and keys[i] in _DIGITS:
             i += 1
         self.last_change = ("".join(keys[:i]), keys[i:], self._rec_visual)
 
@@ -1119,7 +1120,7 @@ class Editor:
             return
         if self._register_key(k):
             return
-        if not self._seq and len(k) == 1 and k.isdigit() and (k != "0" or self._count):
+        if not self._seq and len(k) == 1 and k in _DIGITS and (k != "0" or self._count):
             self._count += k
             return
         self._seq.append(k)

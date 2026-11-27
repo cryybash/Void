@@ -57,6 +57,14 @@ def test_unclosed_fstring_brace_renders_verbatim(line):
     assert "".join(tok for tok, _ in tokens) == line
 
 
+@pytest.mark.parametrize("line", ['f"a\\', 'f"\\', "print(f'x {y} \\", 'f"\\\\\\'])
+def test_fstring_ending_in_lone_backslash_does_not_hang(line):
+    # Used to loop forever: typing `f"a\` froze the editor on the next redraw
+    tokens = tokenize_line(line, "python")
+    assert "".join(tok for tok, _ in tokens) == line
+    assert tokens[-1] == (tokens[-1][0], COLOR_STRING) and tokens[-1][0].endswith("\\")
+
+
 # --- multi-line constructs (Phase 2 stateful lexer) ----------------------------
 
 from void.core.document import Document  # noqa: E402
@@ -104,3 +112,47 @@ def test_highlighter_far_jump_resyncs_instead_of_lexing_everything():
     hl = Highlighter(doc, "python")
     hl.tokens(49_999)
     assert len(hl._states) < 10          # no cached states were built for the jump
+
+
+def _count_lexed(monkeypatch):
+    import void.ui.syntax as syn
+    calls = []
+    real = syn.tokenize
+
+    def counting(line, lang, state=None):
+        calls.append(line)
+        return real(line, lang, state)
+    monkeypatch.setattr(syn, "tokenize", counting)
+    return calls
+
+
+def test_far_jump_screenful_resyncs_once(monkeypatch):
+    # Used to resync SYNC_LINES lines for every row on screen: typing after
+    # a jump into a 1M-line file cost ~180 ms per key
+    doc = Document(["x = 1"] * 50_000)
+    hl = Highlighter(doc, "python")
+    calls = _count_lexed(monkeypatch)
+    for r in range(40_000, 40_050):
+        hl.tokens(r)
+    assert len(calls) <= hl.SYNC_LINES + 2 * 50
+    calls.clear()
+    doc.insert((40_010, 0), "y")          # typing below the window start
+    for r in range(40_000, 40_050):
+        hl.tokens(r)
+    assert len(calls) <= 2 * 50
+    calls.clear()
+    doc.insert((0, 0), "y")               # an edit above drops the window
+    hl.tokens(40_000)
+    assert len(calls) == hl.SYNC_LINES + 1
+
+
+def test_far_jump_rows_agree_on_open_strings():
+    # A string opened inside the resync range stays open for every row below
+    lines = ["x = 1"] * 5_000
+    lines[3_500] = 's = """'
+    doc = Document(lines)
+    hl = Highlighter(doc, "python")
+    hl.SYNC_LINES = 1000
+    assert hl.tokens(4_000) == [("x = 1", COLOR_STRING)]
+    # each row resyncing on its own would start 4_501 below the quotes
+    assert hl.tokens(4_501) == [("x = 1", COLOR_STRING)]

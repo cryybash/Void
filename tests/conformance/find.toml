@@ -284,3 +284,15 @@ name = "v percent selects to the match"
 before = "a|(b)c"
 keys = "v%d"
 after = "a|c"
+
+[[case]]
+name = "T repeated with ; from column 0 finds nothing"
+before = "xyz |x"
+keys = "Tx0;"
+after = "|xyz x"
+
+[[case]]
+name = "T repeated with , from column 0 skips the adjacent char"
+before = "a|bcab"
+keys = "Tb0,"
+after = "abc|ab"

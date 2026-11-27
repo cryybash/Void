@@ -69,6 +69,10 @@ class FakeScreen:
     def unget_wch(self, ch):
         self.keys.appendleft(ch)
 
+    def unget_key(self, name):
+        """Put back a special key ("KEY_DC"); curses.ungetch can't reach this screen."""
+        self.keys.appendleft(name)
+
     def getch(self):
         k = self.getkey()
         return ord(k) if len(k) == 1 else -1

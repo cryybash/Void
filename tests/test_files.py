@@ -138,3 +138,16 @@ def test_w_name_on_unnamed_buffer_takes_the_name(tmp_path):
     assert target.read_bytes() == b"hello\n"
     assert ed.tabs[0].filename == str(target)
     assert not ed.tabs[0].modified
+
+
+def test_bom_with_invalid_utf8_falls_back_to_latin1(tmp_path):
+    # used to raise UnicodeDecodeError (crash) instead of reading latin-1
+    from void.core.fileio import load_file, save_file
+    p = tmp_path / "bom-latin1.txt"
+    data = b"\xef\xbb\xbfcaf\xe9\n"
+    p.write_bytes(data)
+    lines, fmt = load_file(str(p))
+    assert fmt.encoding == "latin-1"
+    assert lines == ["\xef\xbb\xbfcaf\xe9"]
+    save_file(str(p), lines, fmt)
+    assert p.read_bytes() == data

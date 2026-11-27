@@ -24,3 +24,34 @@ jobs:
         run: .venv/bin/python -m pytest -q
       - name: Run conformance suite through the CLI
         run: .venv/bin/python -m void --headless-test tests/conformance/*.toml
+
+  voidcore:
+    runs-on: ubuntu-latest
+    env:
+      NIM_VERSION: "2.2.14"
+    defaults:
+      run:
+        working-directory: voidcore
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Nim ${{ env.NIM_VERSION }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL "https://nim-lang.org/download/nim-${NIM_VERSION}-linux_x64.tar.xz" | tar -xJ
+          echo "${{ runner.temp }}/nim-${NIM_VERSION}/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.nimble/bin" >> "$GITHUB_PATH"
+      - name: Install dependencies
+        run: nim --version && nimble install -y --depsOnly
+      - name: Tests + conformance suite (release build, default and tiny node sizes)
+        run: nimble test
+      - name: Tests under ASan + UBSan (debug build)
+        run: nimble sanitize
+      - uses: astral-sh/setup-uv@v5
+      - name: Differential tests (Nim Document, file I/O, widths, motions, search, syntax, editor vs Python; fuzzy, diff vs oracles)
+        working-directory: ${{ github.workspace }}
+        env:
+          VOIDCORE_REQUIRE_NIM: "1"
+        run: |
+          uv venv --python 3.14 .venv
+          uv pip install --python .venv/bin/python -e ".[dev]"
+          .venv/bin/python -m pytest -q tests/test_voidcore_doc.py tests/test_voidcore_fileio.py tests/test_voidcore_width.py tests/test_voidcore_motions.py tests/test_voidcore_search.py tests/test_voidcore_syntax.py tests/test_voidcore_fuzzy.py tests/test_voidcore_diff.py tests/test_voidcore_editor.py

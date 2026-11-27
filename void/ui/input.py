@@ -141,6 +141,8 @@ def read_key(stdscr, timeout_ms=None):
         try:
             if len(p) == 1:
                 unget(p)
+            elif hasattr(stdscr, "unget_key"):
+                stdscr.unget_key(p)         # FakeScreen: keys are names already
             else:
                 code = getattr(curses, p, None)
                 if isinstance(code, int):

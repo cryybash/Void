@@ -25,7 +25,7 @@ class ExError(ValueError):
     """A bad range; the message is shown as is."""
 
 
-_NUM = re.compile(r"\d+")
+_NUM = re.compile(r"[0-9]+")          # ASCII digits only (Vim)
 
 
 def _address(cmd, i, doc, row, marks):

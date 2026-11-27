@@ -60,12 +60,13 @@ def new_file_format(trailing_newline=True):
 
 
 def _decode(data):
-    if data.startswith(b"\xef\xbb\xbf"):
-        return data[3:].decode("utf-8"), "utf-8-sig"
     try:
+        if data.startswith(b"\xef\xbb\xbf"):
+            return data[3:].decode("utf-8"), "utf-8-sig"
         return data.decode("utf-8"), "utf-8"
     except UnicodeDecodeError:
-        # Every byte sequence is valid latin-1, and it round-trips exactly.
+        # Every byte sequence is valid latin-1, and it round-trips exactly
+        # (a BOM in front of invalid UTF-8 becomes three characters of text).
         return data.decode("latin-1"), "latin-1"
 
 
