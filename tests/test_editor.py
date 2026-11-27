@@ -105,7 +105,7 @@ def test_unknown_search_reports_error():
     messages.reset()
     ed = make_editor(["abc"])
     feed(ed, "/zzz<CR>")
-    assert messages.current() == ("error", "Pattern not found: zzz")
+    assert messages.current() == ("error", "E486: Pattern not found: zzz")
 
 
 def test_page_down_and_up_move_view_and_cursor():
@@ -124,3 +124,54 @@ def test_insert_without_auto_indent(monkeypatch):
     ed = make_editor(["    if x:"], 0, 9)
     feed(ed, "i<CR>")
     assert ed.doc.lines == ["    if x:", ""]
+
+
+def test_substitute_reports_count_or_not_found():
+    messages.reset()
+    ed = make_editor(["foo foo", "x foo"])
+    feed(ed, "/foo/X/g<CR>")
+    assert messages.current() == ("info", "3 substitutions")
+    assert ed.doc.lines == ["X X", "x X"]
+    feed(ed, "/zz/Y/g<CR>")
+    assert messages.current() == ("error", "E486: Pattern not found: zz")
+    assert ed.doc.lines == ["X X", "x X"]
+
+
+def test_i_and_a_still_insert_without_an_operator():
+    ed = make_editor(["foo bar"])
+    feed(ed, "iX<Esc>")
+    assert ed.doc.lines == ["Xfoo bar"] and ed.mode == "normal"
+    feed(ed, "aY<Esc>")
+    assert ed.doc.lines == ["XYfoo bar"]
+
+
+def test_text_object_prefix_then_escape_cancels_the_operator():
+    ed = make_editor(["foo bar"], 0, 4)
+    feed(ed, "di<Esc>")
+    assert ed.doc.lines == ["foo bar"] and ed.mode == "normal"
+    assert ed._op is None and not ed._seq
+    feed(ed, "x")                         # normal keys work again
+    assert ed.doc.lines == ["foo ar"]
+
+
+def test_failed_text_object_cancels_the_operator_and_changes_nothing():
+    ed = make_editor(["no parens"], 0, 3)
+    feed(ed, "di(")
+    assert ed.doc.lines == ["no parens"] and not ed.doc.modified
+    assert ed._op is None
+    feed(ed, "u")                         # nothing to undo
+    assert ed.doc.lines == ["no parens"]
+
+
+def test_text_object_in_block_visual_becomes_charwise():
+    ed = make_editor(["foo bar baz"], 0, 5)
+    feed(ed, "<C-v>iw")
+    assert ed.mode == "visual" and ed.view.selection.mode == "char"
+    assert ed.view.selection.anchor == (0, 4) and ed.cursor.pos == (0, 6)
+
+
+def test_ip_in_charwise_visual_becomes_linewise():
+    ed = make_editor(["a", "b", "", "c"], 1, 0)
+    feed(ed, "vip")
+    assert ed.mode == "visual-line"
+    assert ed.view.selection.anchor_row == 0 and ed.cursor.row == 1

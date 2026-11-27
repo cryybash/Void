@@ -46,7 +46,7 @@ xy"""
 keys = "j"
 after = """
 abcdef
-xy|"""
+x|y"""
 
 [[case]]
 name = "j then k restores remembered column"

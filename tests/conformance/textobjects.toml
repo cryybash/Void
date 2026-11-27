@@ -1,0 +1,1097 @@
+# Phase 3: text objects (iw aw iW aW is as ip ap, quotes, brackets, tags).
+# Every expected result comes from Vim 9.2 (tests/vim_casegen.py).
+
+[[case]]
+name = "diw deletes the word"
+before = "foo b|ar baz"
+keys = "diw"
+after = "foo | baz"
+
+[[case]]
+name = "diw on the first char"
+before = "foo |bar baz"
+keys = "diw"
+after = "foo | baz"
+
+[[case]]
+name = "diw on white space deletes the blanks"
+before = "foo |  bar"
+keys = "diw"
+after = "foo|bar"
+
+[[case]]
+name = "daw takes trailing blanks"
+before = "foo b|ar baz"
+keys = "daw"
+after = "foo |baz"
+
+[[case]]
+name = "daw on the last word takes leading blanks"
+before = "foo bar b|az"
+keys = "daw"
+after = "foo ba|r"
+
+[[case]]
+name = "daw on white space takes the next word"
+before = "foo|  bar baz"
+keys = "daw"
+after = "foo| baz"
+
+[[case]]
+name = "daw keeps the indent"
+before = "    f|oo"
+keys = "daw"
+after = "   | "
+
+[[case]]
+name = "daw on punctuation"
+before = "foo.b|ar(baz)"
+keys = "daw"
+after = "foo.|(baz)"
+
+[[case]]
+name = "diw on punctuation run"
+before = "foo..|.bar"
+keys = "diw"
+after = "foo|bar"
+
+[[case]]
+name = "ciw changes the word"
+before = "foo b|ar baz"
+keys = "ciwX<Esc>"
+after = "foo |X baz"
+
+[[case]]
+name = "caw changes word and blank"
+before = "foo b|ar baz"
+keys = "cawX<Esc>"
+after = "foo |Xbaz"
+
+[[case]]
+name = "yiw yanks and moves to the start"
+before = "foo b|ar baz"
+keys = "yiwP"
+after = "foo ba|rbar baz"
+
+[[case]]
+name = "2diw takes word and blanks"
+before = "a b|b cc dd"
+keys = "2diw"
+after = "a |cc dd"
+
+[[case]]
+name = "3diw"
+before = "a b|b cc dd"
+keys = "3diw"
+after = "a | dd"
+
+[[case]]
+name = "2daw"
+before = "a b|b cc dd"
+keys = "2daw"
+after = "a |dd"
+
+[[case]]
+name = "d2aw counts multiply"
+before = "a b|b cc dd ee"
+keys = "2d2aw"
+after = "|a"
+
+[[case]]
+name = "daw at end of line before next line"
+before = """
+foo b|ar
+baz"""
+keys = "daw"
+after = """
+fo|o
+baz"""
+
+[[case]]
+name = "2daw across lines"
+before = """
+foo b|ar
+baz qux"""
+keys = "2daw"
+after = "foo |qux"
+
+[[case]]
+name = "diW takes punctuation"
+before = "foo b|a.r(x) baz"
+keys = "diW"
+after = "foo | baz"
+
+[[case]]
+name = "daW"
+before = "foo b|a.r(x) baz"
+keys = "daW"
+after = "foo |baz"
+
+[[case]]
+name = "ciW"
+before = "x a-|b-c y"
+keys = "ciWZ<Esc>"
+after = "x |Z y"
+
+[[case]]
+name = "diw on an empty line"
+before = """
+a
+|
+b"""
+keys = "diw"
+after = """
+a
+|
+b"""
+
+[[case]]
+name = "daw on an empty line"
+before = """
+a
+|
+b
+c"""
+keys = "daw"
+after = """
+a
+|c"""
+
+[[case]]
+name = "diw single char word"
+before = "a |b c"
+keys = "diw"
+after = "a | c"
+
+[[case]]
+name = "dot repeats ciw"
+before = "foo b|ar baz"
+keys = "ciwX<Esc>w."
+after = "foo X |X"
+
+[[case]]
+name = "dot repeats daw"
+before = "one t|wo three four"
+keys = "daw."
+after = "one |four"
+
+[[case]]
+name = "viw selects the word"
+before = "foo b|ar baz"
+keys = "viwd"
+after = "foo | baz"
+
+[[case]]
+name = "vaw selects word and blank"
+before = "foo b|ar baz"
+keys = "vawd"
+after = "foo |baz"
+
+[[case]]
+name = "viwiw extends"
+before = "foo b|ar baz qux"
+keys = "viwiwd"
+after = "foo |baz qux"
+
+[[case]]
+name = "vawaw extends"
+before = "foo b|ar baz qux"
+keys = "vawawd"
+after = "foo |qux"
+
+[[case]]
+name = "v3iw"
+before = "foo b|ar baz qux"
+keys = "v3iwd"
+after = "foo | qux"
+
+[[case]]
+name = "Viw becomes charwise"
+before = "foo b|ar baz"
+keys = "Viwd"
+after = "foo | baz"
+
+[[case]]
+name = "dis deletes the sentence"
+before = "One two. Th|ree four. Five."
+keys = "dis"
+after = "One two. | Five."
+
+[[case]]
+name = "das takes the trailing blank"
+before = "One two. Th|ree four. Five."
+keys = "das"
+after = "One two. |Five."
+
+[[case]]
+name = "das on the last sentence"
+before = "One two. Th|ree four."
+keys = "das"
+after = "One two|."
+
+[[case]]
+name = "dis on the first sentence"
+before = "O|ne two. Three four."
+keys = "dis"
+after = "| Three four."
+
+[[case]]
+name = "cis"
+before = "One two. Th|ree four. Five."
+keys = "cisX<Esc>"
+after = "One two. |X Five."
+
+[[case]]
+name = "dis on the blanks between"
+before = "One two.|  Three four."
+keys = "dis"
+after = "One two.|Three four."
+
+[[case]]
+name = "das multi-line paragraph"
+before = """
+One two.
+Th|ree four.
+Five."""
+keys = "das"
+after = """
+One two.
+|Five."""
+
+[[case]]
+name = "2das"
+before = "A b. C| d. E f. G h."
+keys = "2das"
+after = "A b. |G h."
+
+[[case]]
+name = "dis question and bang"
+before = "Why? Be|cause! Yes."
+keys = "dis"
+after = "Why? | Yes."
+
+[[case]]
+name = "dis with closing quote"
+before = "He said \"hi.\" Th|en left."
+keys = "dis"
+after = "He said \"hi.\"| "
+
+[[case]]
+name = "vis"
+before = "One two. Th|ree four. Five."
+keys = "visd"
+after = "One two. | Five."
+
+[[case]]
+name = "dip deletes the paragraph"
+before = """
+a
+b|b
+c
+
+d"""
+keys = "dip"
+after = """
+|
+d"""
+
+[[case]]
+name = "dap takes the blank line after"
+before = """
+a
+b|b
+c
+
+d"""
+keys = "dap"
+after = "|d"
+
+[[case]]
+name = "dap last paragraph takes blank before"
+before = """
+a
+
+b|b
+c"""
+keys = "dap"
+after = "|a"
+
+[[case]]
+name = "dip on blank lines"
+before = """
+a
+|
+
+b"""
+keys = "dip"
+after = """
+a
+|b"""
+
+[[case]]
+name = "dap on blank lines"
+before = """
+a
+|
+
+b
+c
+
+d"""
+keys = "dap"
+after = """
+a
+|
+d"""
+
+[[case]]
+name = "2dip"
+before = """
+a
+|b
+
+c
+d
+
+e"""
+keys = "2dip"
+after = """
+|c
+d
+
+e"""
+
+[[case]]
+name = "2dap"
+before = """
+a
+|b
+
+c
+d
+
+e"""
+keys = "2dap"
+after = "|e"
+
+[[case]]
+name = "yip moves to the first line"
+before = """
+a
+b
+c|c
+
+d"""
+keys = "yipP"
+after = """
+|a
+b
+cc
+a
+b
+cc
+
+d"""
+
+[[case]]
+name = "cip"
+before = """
+x
+
+a
+b|b
+
+d"""
+keys = "cipZ<Esc>"
+after = """
+x
+
+|Z
+
+d"""
+
+[[case]]
+name = "vip"
+before = """
+a
+b|b
+c
+
+d"""
+keys = "vipd"
+after = """
+|
+d"""
+
+[[case]]
+name = "vap"
+before = """
+a
+b|b
+c
+
+d"""
+keys = "vapd"
+after = "|d"
+
+[[case]]
+name = "dip whitespace-only line is blank"
+before = """
+a
+|b
+  
+c"""
+keys = "dip"
+after = """
+ | 
+c"""
+
+[[case]]
+name = "di\" inside"
+before = "x = \"he|llo\" + y"
+keys = "di\""
+after = "x = \"|\" + y"
+
+[[case]]
+name = "da\" takes trailing blanks"
+before = "x = \"he|llo\" + y"
+keys = "da\""
+after = "x = |+ y"
+
+[[case]]
+name = "da\" at end takes leading blanks"
+before = "x = \"he|llo\""
+keys = "da\""
+after = "x |="
+
+[[case]]
+name = "ci\""
+before = "x = \"he|llo\" + y"
+keys = "ci\"Z<Esc>"
+after = "x = \"|Z\" + y"
+
+[[case]]
+name = "di\" on the opening quote"
+before = "x = |\"hello\" + y"
+keys = "di\""
+after = "x = \"|\" + y"
+
+[[case]]
+name = "di\" on the closing quote"
+before = "x = \"hello|\" + y"
+keys = "di\""
+after = "x = \"|\" + y"
+
+[[case]]
+name = "di\" before the quotes"
+before = "x |= \"hello\" + y"
+keys = "di\""
+after = "x = \"|\" + y"
+
+[[case]]
+name = "di\" with escaped quote"
+before = "x = \"a\\\"|b\" + y"
+keys = "di\""
+after = "x = \"|\" + y"
+
+[[case]]
+name = "di\" empty quotes"
+before = "x = \"|\" + y"
+keys = "di\""
+after = "x = \"|\" + y"
+
+[[case]]
+name = "ci\" empty quotes"
+before = "x = \"|\" + y"
+keys = "ci\"Z<Esc>"
+after = "x = \"|Z\" + y"
+
+[[case]]
+name = "di\" second string"
+before = "f(\"a\", \"b|c\")"
+keys = "di\""
+after = "f(\"a\", \"|\")"
+
+[[case]]
+name = "di\" between strings"
+before = "\"a\" |b \"c\""
+keys = "di\""
+after = "\"a\"|\"c\""
+
+[[case]]
+name = "2di\" includes the quotes"
+before = "x = \"he|llo\" + y"
+keys = "2di\""
+after = "x = | + y"
+
+[[case]]
+name = "di' single quotes"
+before = "x = 'he|llo' + y"
+keys = "di'"
+after = "x = '|' + y"
+
+[[case]]
+name = "da' single quotes"
+before = "x = 'he|llo' + y"
+keys = "da'"
+after = "x = |+ y"
+
+[[case]]
+name = "di` backticks"
+before = "x = `he|llo` + y"
+keys = "di`"
+after = "x = `|` + y"
+
+[[case]]
+name = "di\" no quotes does nothing"
+before = "he|llo"
+keys = "di\""
+after = "he|llo"
+
+[[case]]
+name = "vi\""
+before = "x = \"he|llo\" + y"
+keys = "vi\"d"
+after = "x = \"|\" + y"
+
+[[case]]
+name = "va\""
+before = "x = \"he|llo\" + y"
+keys = "va\"d"
+after = "x = |+ y"
+
+[[case]]
+name = "dot repeats ci\""
+before = "a(\"x|x\", \"yy\")"
+keys = "ci\"Z<Esc>2f\"."
+after = "a(\"Z\", \"|Z\")"
+
+[[case]]
+name = "di( inside"
+before = "f(a, |b, c)"
+keys = "di("
+after = "f(|)"
+
+[[case]]
+name = "da( inside"
+before = "f(a, |b, c)"
+keys = "da("
+after = "|f"
+
+[[case]]
+name = "di) is di("
+before = "f(a, |b, c)"
+keys = "di)"
+after = "f(|)"
+
+[[case]]
+name = "dib is di("
+before = "f(a, |b, c)"
+keys = "dib"
+after = "f(|)"
+
+[[case]]
+name = "dab"
+before = "f(a, |b, c)"
+keys = "dab"
+after = "|f"
+
+[[case]]
+name = "ci("
+before = "f(a, |b, c)"
+keys = "ci(Z<Esc>"
+after = "f(|Z)"
+
+[[case]]
+name = "di( on the open paren"
+before = "f|(a, b)"
+keys = "di("
+after = "f(|)"
+
+[[case]]
+name = "di( on the close paren"
+before = "f(a, b|)"
+keys = "di("
+after = "f(|)"
+
+[[case]]
+name = "di( nested picks inner"
+before = "f(a, g(|b), c)"
+keys = "di("
+after = "f(a, g(|), c)"
+
+[[case]]
+name = "2di( picks the outer"
+before = "f(a, g(|b), c)"
+keys = "2di("
+after = "f(|)"
+
+[[case]]
+name = "d2i( picks the outer"
+before = "f(a, g(|b), c)"
+keys = "d2i("
+after = "f(|)"
+
+[[case]]
+name = "di( empty parens"
+before = "f(|)"
+keys = "di("
+after = "f(|)"
+
+[[case]]
+name = "ci( empty parens"
+before = "f(|)"
+keys = "ci(Z<Esc>"
+after = "f(|Z)"
+
+[[case]]
+name = "di( before parens"
+before = "|foo(bar)"
+keys = "di("
+after = "foo(|)"
+
+[[case]]
+name = "di( no parens does nothing"
+before = "fo|o bar"
+keys = "di("
+after = "fo|o bar"
+
+[[case]]
+name = "di["
+before = "x = [1, |2, 3]"
+keys = "di["
+after = "x = [|]"
+
+[[case]]
+name = "da]"
+before = "x = [1, |2, 3]"
+keys = "da]"
+after = "x =| "
+
+[[case]]
+name = "di< angle"
+before = "Vec<i|nt> x"
+keys = "di<lt>"
+after = "Vec<|> x"
+
+[[case]]
+name = "da> angle"
+before = "Vec<i|nt> x"
+keys = "da>"
+after = "Vec| x"
+
+[[case]]
+name = "di{ one line"
+before = "{ a|b }"
+keys = "di{"
+after = "{|}"
+
+[[case]]
+name = "diB"
+before = "{ a|b }"
+keys = "diB"
+after = "{|}"
+
+[[case]]
+name = "daB"
+before = "x { a|b } y"
+keys = "daB"
+after = "x | y"
+
+[[case]]
+name = "di( multi-line"
+before = """
+f(a,
+  b|b,
+  c)"""
+keys = "di("
+after = "f(|)"
+
+[[case]]
+name = "di{ block is linewise"
+before = """
+if x {
+    fo|o
+    bar
+}
+end"""
+keys = "di{"
+after = """
+if x {
+|}
+end"""
+
+[[case]]
+name = "da{ block"
+before = """
+if x {
+    fo|o
+}
+end"""
+keys = "da{"
+after = """
+if x| 
+end"""
+
+[[case]]
+name = "ci{ block keeps a line"
+before = """
+if x {
+    fo|o
+    bar
+}"""
+keys = "ci{Z<Esc>"
+after = """
+if x {
+    |Z
+}"""
+
+[[case]]
+name = "di{ from the indent"
+before = """
+{
+    a
+|    b
+}"""
+keys = "di{"
+after = """
+{
+|}"""
+
+[[case]]
+name = "di{ on the brace line"
+before = """
+if x |{
+    foo
+}"""
+keys = "di{"
+after = """
+if x {
+|}"""
+
+[[case]]
+name = "di{ nested block"
+before = """
+a {
+  b {
+    c|c
+  }
+}"""
+keys = "2di{"
+after = """
+a {
+|}"""
+
+[[case]]
+name = "yi( then P"
+before = "f(a|b) "
+keys = "yi(P"
+after = "f(a|bab) "
+
+[[case]]
+name = "escaped paren is ignored"
+before = "f(a\\)|b)"
+keys = "di("
+after = "f(|)"
+
+[[case]]
+name = "vi("
+before = "f(a, |b, c)"
+keys = "vi(d"
+after = "f(|)"
+
+[[case]]
+name = "va("
+before = "f(a, |b, c)"
+keys = "va(d"
+after = "|f"
+
+[[case]]
+name = "vi(i( grows to the outer"
+before = "f(a, g(|b), c)"
+keys = "vi(i(d"
+after = "f(a, g(|), c)"
+
+[[case]]
+name = "vi{ block"
+before = """
+if x {
+    fo|o
+}
+end"""
+keys = "vi{d"
+after = """
+if x {
+|}
+end"""
+
+[[case]]
+name = "dot repeats ci("
+before = "f(a|a) g(bb)"
+keys = "ci(Z<Esc>fb."
+after = "f(Z) g(|Z)"
+
+[[case]]
+name = "dit"
+before = "<a>he|llo</a>"
+keys = "dit"
+after = "<a>|</a>"
+
+[[case]]
+name = "dat"
+before = "x <a>he|llo</a> y"
+keys = "dat"
+after = "x | y"
+
+[[case]]
+name = "cit"
+before = "<b>he|llo</b>"
+keys = "citZ<Esc>"
+after = "<b>|Z</b>"
+
+[[case]]
+name = "dit with attributes"
+before = "<a href=\"x\">he|llo</a>"
+keys = "dit"
+after = "<a href=\"x\">|</a>"
+
+[[case]]
+name = "dit nested picks inner"
+before = "<a><b>x|y</b></a>"
+keys = "dit"
+after = "<a><b>|</b></a>"
+
+[[case]]
+name = "2dit picks the outer"
+before = "<a><b>x|y</b></a>"
+keys = "2dit"
+after = "<a>|</a>"
+
+[[case]]
+name = "dit on the start tag"
+before = "<|a>hello</a>"
+keys = "dit"
+after = "<a>|</a>"
+
+[[case]]
+name = "dit on the end tag"
+before = "<a>hello</|a>"
+keys = "dit"
+after = "<a>|</a>"
+
+[[case]]
+name = "dit empty"
+before = "<a>|</a>"
+keys = "dit"
+after = "<a>|</a>"
+
+[[case]]
+name = "dit multi-line"
+before = """
+<div>
+  he|llo
+</div>"""
+keys = "dit"
+after = "<div>|</div>"
+
+[[case]]
+name = "dat multi-line"
+before = """
+x
+<div>
+  he|llo
+</div>
+y"""
+keys = "dat"
+after = """
+x
+|y"""
+
+[[case]]
+name = "dit skips self-closing"
+before = "<a>x<br/>y|z</a>"
+keys = "dit"
+after = "<a>|</a>"
+
+[[case]]
+name = "dit case-insensitive"
+before = "<A>x|y</a>"
+keys = "dit"
+after = "<A>|</a>"
+
+[[case]]
+name = "vit"
+before = "<a>he|llo</a>"
+keys = "vitd"
+after = "<a>|</a>"
+
+[[case]]
+name = "vat"
+before = "<a>he|llo</a> x"
+keys = "vatd"
+after = "| x"
+
+[[case]]
+name = "vi{ then d on block"
+before = """
+if x {
+    fo|o
+    bar
+}
+end"""
+keys = "vi{d"
+after = """
+if x {
+|}
+end"""
+
+[[case]]
+name = "va{ multi"
+before = """
+x {
+  a|a
+} y"""
+keys = "va{d"
+after = "x | y"
+
+[[case]]
+name = "das at paragraph end"
+before = """
+One. Tw|o.
+
+Three."""
+keys = "das"
+after = """
+One|.
+
+Three."""
+
+[[case]]
+name = "dis at line start"
+before = """
+One.
+|Two three.
+Four."""
+keys = "dis"
+after = """
+One.
+|Four."""
+
+[[case]]
+name = "dap middle paragraph"
+before = """
+a
+
+b|b
+cc
+
+d"""
+keys = "dap"
+after = """
+a
+
+|d"""
+
+[[case]]
+name = "dip last line"
+before = """
+a
+
+|b"""
+keys = "dip"
+after = """
+a
+|"""
+
+[[case]]
+name = "diw at end of file"
+before = "foo ba|r"
+keys = "diw"
+after = "foo| "
+
+[[case]]
+name = "daw at end of file"
+before = "foo ba|r"
+keys = "daw"
+after = "fo|o"
+
+[[case]]
+name = "2daw fails at end of file"
+before = "foo ba|r"
+keys = "2daw"
+after = "foo ba|r"
+
+[[case]]
+name = "di( count too big"
+before = "f(a|b)"
+keys = "2di("
+after = "f(a|b)"
+
+[[case]]
+name = "daw tab separated"
+before = "foo\tb|ar\tbaz"
+keys = "daw"
+after = "foo\t|baz"
+
+[[case]]
+name = "diw on unicode word"
+before = "héllo wö|rld"
+keys = "diw"
+after = "héllo| "
+
+[[case]]
+name = "dit not inside a tag"
+before = "he|llo <a>x</a>"
+keys = "dit"
+after = "he|llo <a>x</a>"
+
+[[case]]
+name = "ci{ empty block on one line"
+before = "f() {|}"
+keys = "ci{Z<Esc>"
+after = "f() {|Z}"
+
+[[case]]
+name = "di( spans to next paren"
+before = "a (b) |c (d)"
+keys = "di("
+after = "a (b) c (|)"
+
+[[case]]
+name = "ca\" keeps surrounding"
+before = "f(\"a|b\")"
+keys = "ca\"Z<Esc>"
+after = "f(|Z)"
+
+[[case]]
+name = "yaw P"
+before = "foo b|ar baz"
+keys = "yawP"
+after = "foo bar| bar baz"
+
+[[case]]
+name = "u after diw"
+before = "foo b|ar baz"
+keys = "diwu"
+after = "foo |bar baz"
+
+[[case]]
+name = "vaw from blank"
+before = "a | b c"
+keys = "vawd"
+after = "a| c"
+
+[[case]]
+name = "vipip extends"
+before = """
+a
+|b
+
+c
+
+d"""
+keys = "vipipd"
+after = """
+|c
+
+d"""

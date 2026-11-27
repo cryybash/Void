@@ -1,0 +1,98 @@
+# Phase 3: "." after a visual operator repeats it on an area of the same size. From Vim 9.2.
+
+[[case]]
+name = "dot repeats visual delete of chars"
+before = "abc|defghij"
+keys = "vlld."
+after = "abc|j"
+
+[[case]]
+name = "dot repeats visual delete on the next line"
+before = """
+|abcdef
+ghijkl"""
+keys = "vlldj0."
+after = """
+def
+|jkl"""
+
+[[case]]
+name = "dot repeats linewise visual delete"
+before = """
+|a
+b
+c
+d
+e"""
+keys = "Vjd."
+after = "|e"
+
+[[case]]
+name = "dot repeats visual indent"
+before = """
+|a
+b
+c
+d"""
+keys = "Vj>j."
+after = """
+    a
+        |b
+    c
+d"""
+
+[[case]]
+name = "dot repeats visual change"
+before = "|abcdef ghijkl"
+keys = "vllcX<Esc>w."
+after = "Xdef |Xjkl"
+
+[[case]]
+name = "dot repeats block delete"
+before = """
+|abcd
+abcd
+abcd
+abcd"""
+keys = "<C-v>jld2j."
+after = """
+cd
+cd
+|cd
+cd"""
+
+[[case]]
+name = "dot repeats multi-line char delete"
+before = """
+|abcd
+efgh
+ijkl
+mnop"""
+keys = "vjld."
+after = """
+|kl
+mnop"""
+
+[[case]]
+name = "dot repeats visual $ delete"
+before = """
+a|bc
+def
+ghi
+jkl"""
+keys = "v$dj0."
+after = """
+adef
+|jkl"""
+
+[[case]]
+name = "dot repeats visual yank does nothing"
+before = "|abc abc"
+keys = "vlyw."
+after = "abc |abc"
+
+[[case]]
+name = "dot repeats visual tilde-free x"
+before = "|abcdefgh"
+keys = "vlx."
+after = "|efgh"

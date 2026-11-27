@@ -1,0 +1,286 @@
+# Phase 3: f / F / t / T, ; and , and % (matching bracket, N%).
+# Expected results come from Vim 9.2 (tests/vim_oracle.py).
+
+[[case]]
+name = "f jumps onto the char"
+before = "|abc def"
+keys = "fd"
+after = "abc |def"
+
+[[case]]
+name = "f with count"
+before = "|a.b.c.d"
+keys = "3f."
+after = "a.b.c|.d"
+
+[[case]]
+name = "f not found stays"
+before = "|abc"
+keys = "fz"
+after = "|abc"
+
+[[case]]
+name = "f count too large stays"
+before = "|a.b"
+keys = "2f."
+after = "|a.b"
+
+[[case]]
+name = "F jumps back onto the char"
+before = "abc de|f"
+keys = "Fb"
+after = "a|bc def"
+
+[[case]]
+name = "F with count"
+before = "a.b.c.|d"
+keys = "2F."
+after = "a.b|.c.d"
+
+[[case]]
+name = "t stops before the char"
+before = "|abc def"
+keys = "td"
+after = "abc| def"
+
+[[case]]
+name = "t adjacent char does not move"
+before = "|ab"
+keys = "tb"
+after = "|ab"
+
+[[case]]
+name = "T stops after the char"
+before = "abc de|f"
+keys = "Tb"
+after = "ab|c def"
+
+[[case]]
+name = "semicolon repeats f"
+before = "|a.b.c"
+keys = "f.;"
+after = "a.b|.c"
+
+[[case]]
+name = "comma reverses f"
+before = "|a.b.c"
+keys = "f.;,"
+after = "a|.b.c"
+
+[[case]]
+name = "semicolon repeats t skipping the adjacent match"
+before = "|a.b.c"
+keys = "t.;"
+after = "a.|b.c"
+
+[[case]]
+name = "comma after t goes back"
+before = "|a.b.c.d"
+keys = "t.;;,"
+after = "a.|b.c.d"
+
+[[case]]
+name = "semicolon repeats F"
+before = "a.b.|c"
+keys = "F.;"
+after = "a|.b.c"
+
+[[case]]
+name = "semicolon with count"
+before = "|a.b.c.d"
+keys = "f.2;"
+after = "a.b.c|.d"
+
+[[case]]
+name = "df deletes through the char"
+before = "|abc def"
+keys = "dfd"
+after = "|ef"
+
+[[case]]
+name = "dt deletes up to the char"
+before = "|abc def"
+keys = "dtd"
+after = "|def"
+
+[[case]]
+name = "dF deletes back excluding the cursor char"
+before = "abc de|f"
+keys = "dFb"
+after = "a|f"
+
+[[case]]
+name = "dT deletes back to after the char"
+before = "abc de|f"
+keys = "dTb"
+after = "ab|f"
+
+[[case]]
+name = "cf changes through the char"
+before = "|foo(bar)"
+keys = "cf(X<Esc>"
+after = "|Xbar)"
+
+[[case]]
+name = "ct changes up to the char"
+before = "|foo(bar)"
+keys = "ct(X<Esc>"
+after = "|X(bar)"
+
+[[case]]
+name = "d semicolon uses last find"
+before = "|a.b.c"
+keys = "f.d;"
+after = "a|c"
+
+[[case]]
+name = "2df deletes through the second match"
+before = "|a.b.c"
+keys = "2df."
+after = "|c"
+
+[[case]]
+name = "dot repeats df"
+before = "|a.b.c.d"
+keys = "df.."
+after = "|c.d"
+
+[[case]]
+name = "f escape cancels"
+before = "|abc"
+keys = "f<Esc>x"
+after = "|bc"
+
+[[case]]
+name = "f then esc keeps the count from leaking"
+before = "|abcdef"
+keys = "3f<Esc>x"
+after = "|bcdef"
+
+[[case]]
+name = "percent jumps to closing paren"
+before = "|(a(b)c)"
+keys = "%"
+after = "(a(b)c|)"
+
+[[case]]
+name = "percent jumps back to opening"
+before = "(a(b)c|)"
+keys = "%"
+after = "|(a(b)c)"
+
+[[case]]
+name = "percent searches forward on the line"
+before = "x|y (a) z"
+keys = "%"
+after = "xy (a|) z"
+
+[[case]]
+name = "percent across lines"
+before = """
+if |{
+  x
+}"""
+keys = "%"
+after = """
+if {
+  x
+|}"""
+
+[[case]]
+name = "percent with brackets"
+before = "|[a]"
+keys = "%"
+after = "[a|]"
+
+[[case]]
+name = "percent no bracket stays"
+before = "|abc"
+keys = "%"
+after = "|abc"
+
+[[case]]
+name = "percent unmatched stays"
+before = "|(abc"
+keys = "%"
+after = "|(abc"
+
+[[case]]
+name = "d percent deletes the group"
+before = "a|(b)c"
+keys = "d%"
+after = "a|c"
+
+[[case]]
+name = "c percent changes the group"
+before = "a|(b)c"
+keys = "c%X<Esc>"
+after = "a|Xc"
+
+[[case]]
+name = "50 percent goes to the middle line"
+before = """
+|1
+2
+3
+4
+5
+6
+7
+8
+9
+10"""
+keys = "50%"
+after = """
+1
+2
+3
+4
+|5
+6
+7
+8
+9
+10"""
+
+[[case]]
+name = "100 percent goes to the last line"
+before = """
+|1
+2
+  3"""
+keys = "100%"
+after = """
+1
+2
+  |3"""
+
+[[case]]
+name = "d50 percent deletes lines"
+before = """
+|1
+2
+3
+4"""
+keys = "d50%"
+after = """
+|3
+4"""
+
+[[case]]
+name = "v f extends the selection"
+before = "|abc def"
+keys = "vfdd"
+after = "|ef"
+
+[[case]]
+name = "v t extends the selection"
+before = "|abc def"
+keys = "vtdd"
+after = "|def"
+
+[[case]]
+name = "v percent selects to the match"
+before = "a|(b)c"
+keys = "v%d"
+after = "a|c"

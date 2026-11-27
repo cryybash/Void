@@ -112,6 +112,17 @@ def join_lines(lines, fmt):
     return text
 
 
+def file_signature(path):
+    """What the file on disk looks like right now, cheaply: (mtime_ns, size,
+    inode, device), or None if it doesn't exist or can't be read. Two equal
+    signatures mean "very probably unchanged"; a different one means "look"."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size, st.st_ino, st.st_dev)
+
+
 def load_file(path, trailing_newline_default=True):
     """Return (lines, FileFormat). A missing file gives an empty buffer.
 

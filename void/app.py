@@ -21,6 +21,7 @@ import sys
 
 from void.config.keys import SCROLL_MARGIN, TAB_WIDTH
 from void.config.settings import config_errors, settings
+from void.core import clipboard
 from void.features.file_finder import FileFinder
 from void.features.terminal import InlineTerminal
 from void.modes.editor import Editor, Tab
@@ -30,7 +31,9 @@ from void.ui.display import (draw_editor_lines, draw_indent_guides, draw_line_nu
                              draw_matching_pair, draw_search_highlights, draw_status_bar,
                              draw_tab_bar, draw_visual_selection, init_colors, line_num_width,
                              safe_addstr, safe_curs_set)
-from void.ui.input import DISABLE_BRACKETED_PASTE, ENABLE_BRACKETED_PASTE, read_key
+from void.ui.input import (DISABLE_BRACKETED_PASTE, DISABLE_FOCUS_EVENTS,
+                           ENABLE_BRACKETED_PASTE, ENABLE_FOCUS_EVENTS, FOCUS_IN, FOCUS_OUT,
+                           read_key)
 from void.ui.eventloop import EventLoop
 from void.ui.screen import CursesScreen
 from void.ui.splash import SplashScreen
@@ -106,7 +109,7 @@ def draw_editor(stdscr, ed, terminal, file_finder, screen_cols):
     if search.confirming:
         search_info = f"Replace with '{search.replacement}'? (y/n/a/q) {search.match_info()}"
     elif search.active:
-        search_info = search.match_info()
+        search_info = search.match_info(doc)
     else:
         search_info = ""
     draw_status_bar(stdscr, status_row, window, cursor, tab.display_path, tab.modified,
@@ -124,7 +127,7 @@ def draw_editor(stdscr, ed, terminal, file_finder, screen_cols):
         draw_pager(stdscr, ed.pager, editor_rows, window.n_cols)
         return None
     if ed.mode in ("command", "search"):
-        prefix = ":" if ed.mode == "command" else "/"
+        prefix = ":" if ed.mode == "command" else ("/" if ed.search_forward else "?")
         return draw_prompt(stdscr, editor_rows, window.n_cols, prefix, ed.cmdline)
 
     screen_row = max(1, min(cursor.row - window.row + 1, editor_rows))
@@ -148,12 +151,20 @@ def layout(ed, terminal, file_finder):
 #      MAIN
 # --------------
 
+def _write_terminal(data):
+    """Raw bytes to the terminal (OSC 52 copy, only when `osc52 = true`)."""
+    sys.stdout.flush()
+    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
+
+
 def main(stdscr, args):
+    clipboard.osc52_writer = _write_terminal
     try:
         curses.set_escdelay(ESCDELAY_MS)
     except (AttributeError, curses.error):
         pass
-    sys.stdout.write(ENABLE_BRACKETED_PASTE)
+    sys.stdout.write(ENABLE_BRACKETED_PASTE + ENABLE_FOCUS_EVENTS)
     sys.stdout.flush()
 
     terminal = InlineTerminal(None)
@@ -270,11 +281,11 @@ def main_loop(screen, ed, terminal, file_finder, loop, pending_keys):
 
         k = pending_keys.pop(0) if pending_keys else read_key(screen, 0)
         if k is not None:
-            if k != "KEY_RESIZE":
+            if k not in ("KEY_RESIZE", FOCUS_IN, FOCUS_OUT):
                 messages.clear_current()  # a message stays up until the next keypress
             if ed.tabs:
                 ed.handle_key(k)
-            elif k != "KEY_RESIZE":
+            elif k not in ("KEY_RESIZE", FOCUS_IN, FOCUS_OUT):
                 _finder_only_key(ed, file_finder, k)
             dirty = True
             continue
@@ -283,12 +294,16 @@ def main_loop(screen, ed, terminal, file_finder, loop, pending_keys):
         loop.set_watched(terminal.fds(), "terminal")
         loop.set_timer("spinner", 0.1 if terminal.busy else None)
         loop.set_timer("hud", hud.seconds_until_change() if settings["show_hud"] else None)
+        interval = settings["file_check_interval"]
+        loop.set_timer("filecheck", interval if interval and ed.tabs else None, keep=True)
         fired = loop.wait()
+        if "filecheck" in fired and ed.check_external():
+            dirty = True
         if terminal.busy:
             terminal.poll_process()      # output, exit status and the timeout
         if "wake" in fired and _resize_if_needed():
             dirty = True
-        if fired - {"input", "wake"}:
+        if fired - {"input", "wake", "filecheck"}:
             dirty = True
 
 
@@ -307,7 +322,7 @@ def main_entry():
         pass
     finally:
         # Leave the terminal as we found it: default cursor shape, no paste brackets
-        sys.stdout.write(CURSOR_DEFAULT + DISABLE_BRACKETED_PASTE)
+        sys.stdout.write(CURSOR_DEFAULT + DISABLE_BRACKETED_PASTE + DISABLE_FOCUS_EVENTS)
         sys.stdout.flush()
 
 

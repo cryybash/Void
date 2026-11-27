@@ -1,0 +1,149 @@
+# Phase 3: * # g* g# (search for the word under the cursor). Expected results from Vim 9.2.
+
+[[case]]
+name = "star jumps to the next whole word"
+before = "f|oo food foo"
+keys = "*"
+after = "foo food |foo"
+
+[[case]]
+name = "star wraps around"
+before = "foo x foo y f|oo"
+keys = "*"
+after = "|foo x foo y foo"
+
+[[case]]
+name = "star alone stays on the word start"
+before = "a fo|o b"
+keys = "*"
+after = "a |foo b"
+
+[[case]]
+name = "star count"
+before = "f|oo foo foo foo"
+keys = "3*"
+after = "foo foo foo |foo"
+
+[[case]]
+name = "star then n"
+before = "f|oo x foo y foo"
+keys = "*n"
+after = "foo x foo y |foo"
+
+[[case]]
+name = "star then N"
+before = "f|oo x foo y foo"
+keys = "*N"
+after = "|foo x foo y foo"
+
+[[case]]
+name = "star across lines"
+before = """
+f|oo
+bar
+foo"""
+keys = "*"
+after = """
+foo
+bar
+|foo"""
+
+[[case]]
+name = "star on blank uses the next word"
+before = "x|  foo bar foo"
+keys = "*"
+after = "x  foo bar |foo"
+
+[[case]]
+name = "star on punctuation"
+before = "a.|.b a..b"
+keys = "*"
+after = "a..b a..|b"
+
+[[case]]
+name = "star punctuation no word bounds"
+before = "x ->|y a->b"
+keys = "*"
+after = "x ->|y a->b"
+
+[[case]]
+name = "star word with underscore"
+before = "a_|b a a_b"
+keys = "*"
+after = "a_b a |a_b"
+
+[[case]]
+name = "star is case-sensitive"
+before = "F|oo foo Foo"
+keys = "*"
+after = "Foo foo |Foo"
+
+[[case]]
+name = "hash goes back"
+before = "foo x f|oo"
+keys = "#"
+after = "|foo x foo"
+
+[[case]]
+name = "hash wraps"
+before = "f|oo x foo"
+keys = "#"
+after = "foo x |foo"
+
+[[case]]
+name = "hash then n goes back"
+before = "foo a foo b f|oo"
+keys = "#n"
+after = "|foo a foo b foo"
+
+[[case]]
+name = "hash then N goes forward"
+before = "foo a f|oo b foo"
+keys = "#N"
+after = "foo a |foo b foo"
+
+[[case]]
+name = "hash count"
+before = "foo foo foo f|oo"
+keys = "2#"
+after = "foo |foo foo foo"
+
+[[case]]
+name = "g star no word bounds"
+before = "f|oo food foo"
+keys = "g*"
+after = "foo |food foo"
+
+[[case]]
+name = "g hash no word bounds"
+before = "foo food f|oo"
+keys = "g#"
+after = "foo |food foo"
+
+[[case]]
+name = "d star deletes to the match"
+before = "a f|oo b foo c"
+keys = "d*"
+after = "a f|foo c"
+
+[[case]]
+name = "star then dn"
+before = "f|oo a foo b foo"
+keys = "*dn"
+after = "foo a |foo"
+
+[[case]]
+name = "star no word on line"
+before = """
+|   
+foo"""
+keys = "*"
+after = """
+|   
+foo"""
+
+[[case]]
+name = "star from the middle of a line word"
+before = "bar f|oo bar"
+keys = "*"
+after = "bar |foo bar"

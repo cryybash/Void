@@ -18,11 +18,11 @@ import json
 import os
 
 from void.config.settings import settings
+from void.core.state import STATE_DIR, ensure_private_dir, write_private
 
-# Recent files live in the XDG state directory. The old location is migrated
-# on first use.
-_STATE_HOME = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
-RECENT_FILES_PATH = os.path.join(_STATE_HOME, "void", "recent.json")
+# Recent files live in the XDG state directory, owner-only (which files you
+# edit is private). The old location is migrated on first use.
+RECENT_FILES_PATH = os.path.join(STATE_DIR, "recent.json")
 OLD_RECENT_FILES_PATH = os.path.expanduser("~/.void_recent_files.json")
 
 
@@ -30,8 +30,9 @@ def _migrate_recent_files():
     if os.path.exists(RECENT_FILES_PATH) or not os.path.exists(OLD_RECENT_FILES_PATH):
         return
     try:
-        os.makedirs(os.path.dirname(RECENT_FILES_PATH), exist_ok=True)
+        ensure_private_dir(os.path.dirname(RECENT_FILES_PATH))
         os.replace(OLD_RECENT_FILES_PATH, RECENT_FILES_PATH)
+        os.chmod(RECENT_FILES_PATH, 0o600)
     except OSError:
         pass
 
@@ -54,10 +55,6 @@ def add_recent_file(filepath):
     files.insert(0, filepath)
     files = files[:settings["max_recent_files"]]
     try:
-        os.makedirs(os.path.dirname(RECENT_FILES_PATH), exist_ok=True)
-        tmp = RECENT_FILES_PATH + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(files, f)
-        os.replace(tmp, RECENT_FILES_PATH)
+        write_private(RECENT_FILES_PATH, json.dumps(files))
     except OSError:
         pass  # recent files are a convenience; never fail an open over them

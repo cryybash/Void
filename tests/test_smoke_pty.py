@@ -44,9 +44,10 @@ def _screen_text(out):
 def _run_editor(args, keys, home, timeout=15.0, term="xterm-256color", cwd=None):
     """Run the editor in a pty and send `keys` (strings) one chunk at a time.
 
-    Special chunks: "RESIZE" changes the window size (SIGWINCH), "IDLE" waits
+    Special chunks: a callable is called (e.g. to change a file behind the
+    editor's back), "RESIZE" changes the window size (SIGWINCH), "IDLE" waits
     3 seconds without input (used to measure idle CPU), "MARK" saves the
-    output so far in _marked_output.
+    output so far in _marked_output, "KILL" kills it with SIGKILL (a crash).
     """
     global _last_cpu_seconds, _marked_output
     cfg = os.path.join(str(home), ".config", "void")
@@ -85,6 +86,11 @@ def _run_editor(args, keys, home, timeout=15.0, term="xterm-256color", cwd=None)
                 os.kill(proc.pid, signal.SIGWINCH)
                 pump(0.5)
                 continue
+            if chunk == "KILL":                 # simulate a crash
+                pump(0.3)
+                proc.kill()
+                proc.wait()
+                return proc.returncode, bytes(output)
             if chunk == "MARK":
                 pump(0.5)
                 _marked_output = bytes(output)
@@ -94,6 +100,9 @@ def _run_editor(args, keys, home, timeout=15.0, term="xterm-256color", cwd=None)
                 cpu_before = _cpu_seconds(proc.pid)
                 pump(3.0)
                 _last_cpu_seconds = _cpu_seconds(proc.pid) - cpu_before
+                continue
+            if callable(chunk):                 # act on the outside world (files)
+                chunk()
                 continue
             if proc.poll() is not None:
                 break
@@ -243,3 +252,55 @@ def test_resize_while_editing_redraws_without_a_keypress(tmp_path):
     assert code == 0
     rows = {int(r) for r in re.findall(rb"\x1b\[(\d+);\d+H", _marked_output)}
     assert max(rows) == 30, f"no redraw at the new size before any key: rows {sorted(rows)}"
+
+
+def test_crash_journal_recovers_after_kill(tmp_path):
+    cfg = tmp_path / ".config" / "void"
+    cfg.mkdir(parents=True)
+    (cfg / "config.toml").write_text("splash_animation = false\nswap_journal = true\n")
+    target = tmp_path / "notes.txt"
+    target.write_bytes(b"world\n")
+    code, _ = _run_editor([str(target)], ["i", "hello ", "\x1b", "KILL"], home=tmp_path)
+    assert code == -signal.SIGKILL
+    assert target.read_bytes() == b"world\n"                 # never saved
+    swap_dir = tmp_path / ".local" / "state" / "void" / "swap"
+    assert len(list(swap_dir.glob("*.jsonl"))) == 1
+    code, _ = _run_editor([str(target)], [":recover\n", ":wq\n"], home=tmp_path)
+    assert code == 0
+    assert target.read_bytes() == b"hello world\n"
+    assert list(swap_dir.glob("*.jsonl")) == []              # saved and exited: nothing left
+
+
+def test_file_changed_outside_is_reloaded_by_the_timer(tmp_path):
+    target = tmp_path / "watched.txt"
+    target.write_text("old\n")
+    (tmp_path / ".config" / "void").mkdir(parents=True)
+    (tmp_path / ".config" / "void" / "config.toml").write_text(
+        "splash_animation = false\nfile_check_interval = 1\n")
+
+    def change():
+        time.sleep(0.05)
+        target.write_text("new from elsewhere\n")
+
+    code, _ = _run_editor([str(target)], [change, "IDLE", "A!\x1b", ":wq\n"], home=tmp_path)
+    assert code == 0
+    assert target.read_text() == "new from elsewhere!\n"
+    assert _last_cpu_seconds < 0.5
+
+
+def test_file_changed_outside_is_reloaded_on_focus(tmp_path):
+    target = tmp_path / "focus.txt"
+    target.write_text("old\n")
+    (tmp_path / ".config" / "void").mkdir(parents=True)
+    (tmp_path / ".config" / "void" / "config.toml").write_text(
+        "splash_animation = false\nfile_check_interval = 0\n")
+
+    def change():
+        time.sleep(0.05)
+        target.write_text("focused\n")
+
+    code, out = _run_editor([str(target)], [change, "\x1b[I", "A!\x1b", ":wq\n"],
+                            home=tmp_path)
+    assert code == 0
+    assert target.read_text() == "focused!\n"
+    assert b"\x1b[?1004h" in out                       # focus reporting was turned on

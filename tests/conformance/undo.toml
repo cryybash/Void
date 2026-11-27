@@ -32,7 +32,7 @@ modified = true
 name = "u after visual delete restores selection start"
 before = "a|bcd"
 keys = "vldu"
-after = "ab|cd"
+after = "a|bcd"
 modified = false
 
 [[case]]
@@ -60,7 +60,7 @@ modified = false
 name = "redo after undoing an insert session puts cursor at its start"
 before = "|a"
 keys = "iX<Esc>u<C-r>"
-after = "X|a"
+after = "|Xa"
 
 [[case]]
 name = "confirm-replace session is one undo step"
@@ -68,6 +68,7 @@ before = "|ab ab ab"
 keys = "/ab/X/gc<CR>yyyu"
 after = "|ab ab ab"
 modified = false
+vim = "Void's /find/repl/g prompt syntax"
 
 [[case]]
 name = "leaving confirm-replace early keeps later edits separate"
@@ -75,9 +76,11 @@ before = "|ab ab"
 keys = "/ab/X/gc<CR>y<Esc>xu"
 after = "X |ab"
 modified = true
+vim = "Void's /find/repl/g prompt syntax"
 
 [[case]]
 name = "confirm-replace n then y"
 before = "|ab ab"
 keys = "/ab/X/gc<CR>ny"
-after = "ab |X"
+after = "|ab X"  # out of matches: start of the last changed line (Vim)
+vim = "Void's /find/repl/g prompt syntax"

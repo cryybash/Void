@@ -55,3 +55,46 @@ def test_replace_all_overlapping_query():
     s.find_all(b, "aa")
     s.replace_all(b, "X")
     assert b.lines == ["Xa"]
+
+
+def test_substitute_counts_and_is_one_undo_step():
+    b = Buffer(["foo foo", "bar", "xfoofoo"])
+    s = SearchState()
+    assert s.substitute(b, "foo", "Q") == 4
+    assert b.lines == ["Q Q", "bar", "xQQ"]
+    b.undo()
+    assert b.lines == ["foo foo", "bar", "xfoofoo"]
+
+
+def test_substitute_empty_query_or_no_match_does_nothing():
+    b = Buffer(["abc"])
+    s = SearchState()
+    assert s.substitute(b, "", "x") == 0
+    assert s.substitute(b, "zz", "x") == 0
+    assert b.lines == ["abc"] and not b.can_undo
+
+
+def test_substitute_matches_find_all_semantics():
+    for line, q in [("aaaa", "aa"), ("aaa", "aa"), ("abab ab", "ab"), ("xyz", "y")]:
+        s = SearchState()
+        b = Buffer([line])
+        s.find_all(b, q)
+        n = len(s.matches)
+        expected = b.lines[0]
+        for _, col in reversed(s.matches):
+            expected = expected[:col] + "#" + expected[col + len(q):]
+        assert SearchState().substitute(b, q, "#") == n
+        assert b.lines == [expected]
+
+
+def test_slash_search_after_hash_goes_forward_again():
+    from void.headless import run_keys
+    r = run_keys("foo a f|oo b foo", "#/foo<CR>n")
+    # "#" went back to col 0; "/foo" forward to col 6; "n" forward again (not back)
+    assert (r.row, r.col) == (0, 12)
+
+
+def test_star_on_a_blank_line_does_nothing():
+    from void.headless import run_keys
+    r = run_keys("|\nfoo", "*")
+    assert (r.row, r.col) == (0, 0)

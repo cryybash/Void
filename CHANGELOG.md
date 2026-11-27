@@ -1,17 +1,189 @@
 # Changelog
 
-All work below was committed and tagged `v0.3.0-alpha.1` (owner commits only
-when they ask). The working Python v0.2.0 is preserved as tag
+Every section below is committed and tagged (latest: `v0.3.0-beta.1`). The working Python v0.2.0 is preserved as tag
 `python-baseline-v0.2.0`, branch `python-legacy` and a wheel in `dist/baseline/`.
+
+## v0.3.0b1 — Phase 3: Vim fundamentals (tag `v0.3.0-beta.1`)
+
+Package version `0.3.0b1` (beta: P3's Vim fundamentals and crash recovery
+are in), tagged `v0.3.0-beta.1`.
+
+Every Vim behaviour is a conformance case checked against real Vim 9.2 by
+`tests/vim_oracle.py`: 556 cases, all 525 that Vim can run agree; 31 test
+Void-only behaviour (or oracle artifacts) and carry `vim = "reason"`.
+907 pytest tests.
+
+- **Regex search** (`void/modes/search.py` rewritten): patterns are Python
+  `re` syntax plus Vim's `\<` / `\>` and `\c` / `\C`; settings `ignorecase`
+  and `smartcase` (Vim semantics; `*`/`#` use ignorecase but never
+  smartcase, and put `\<word\>` in `"/`); `?` searches backward; `/<CR>` and
+  `?<CR>` repeat the last pattern; `\/` escapes a slash; invalid patterns
+  report the regex error and keep the previous search.
+- **Incremental search** (`incsearch = true`): matches are highlighted and
+  the cursor jumps while you type; `<Esc>` restores the cursor and its
+  remembered column. Large files stay fast: the jump scans lazily from the
+  cursor and highlighting runs only over the visible lines (the old drawing
+  code walked every match in the file on every frame).
+- **`n` after edits** searches the current text again (matches used to go
+  stale after an edit); the `[i/N]` count hides itself while stale.
+- **Operator + search**: `d/foo<CR>`, `c?bar<CR>`, `y/x<CR>`, repeatable with `.`.
+- **`:s`** (`:[range]s/pat/rep/[flags]`): flags `g c i I n e`, any
+  punctuation as delimiter, empty pattern = last search, bare `:s` repeats,
+  `\1` / `\g<name>` / `\0` in the replacement, `\n` splits lines; one undo
+  step; cursor on the last changed line (Vim); sets the search pattern for
+  `n`. Confirm mode (`c`) shares Void's `y/n/a/q` prompt and now handles
+  variable-length matches and line breaks; when the matches run out the
+  cursor goes to the last changed line, like Vim. Void's `/find/repl/g`
+  prompt syntax still works (now with regex).
+- **Ex ranges** (`void/modes/excmd.py`): `N`, `.`, `$`, `%`, `'<,'>`,
+  offsets (`.+2`, `$-1`), `A,B` and `A;B`; `:[range]d [x]`, `:[range]y [x]`,
+  `:[range]>` / `<`, a bare range goes to its last line; `:` in visual mode
+  opens `:'<,'>`. Errors use Vim's numbers (E16, E20, E35, E486, E488, E492).
+- **Files changed outside Void** are detected (stat signature: mtime, size,
+  inode, device) on terminal focus (focus reporting, `ESC [ I`, also
+  ncurses' `kxIN`), on tab switch, before `:w`, and every
+  `file_check_interval` (2) seconds; a touch with the same text is ignored.
+  An unmodified buffer reloads (`autoread = true`) as **one undo step**
+  touching only the lines that differ, with the cursor kept; a modified
+  buffer asks `[l]oad / [k]eep`; a deleted file is reported once and `:w`
+  writes it again. `:w` refuses to overwrite a file changed since it was
+  read (`:w!` does); new `:e` / `:e!` (reload, discard), `:checktime`,
+  `:wq!` / `:x!`. Checks never interrupt insert mode or a pending command.
+  The timer doesn't push idle CPU up (pty test).
+- **User keybinds** from `config.toml` (approved schema): `[keys.normal]`,
+  `[keys.visual]`, `[keys.insert]` with `motion:` / `operator:` / `command:` /
+  `textobject:` values plus `ex:CMD` (any ex command) and `nop` (unbind).
+  Bad names or keys are reported at startup and skipped. Multi-key insert
+  mappings (`"jk" = "command:insert_exit"`) type the first key and take it
+  back when the mapping completes. New bindable commands `write`,
+  `write_force`, `quit`, `quit_force`, `quit_all`, `quit_all_force`,
+  `write_quit`, `write_all`, `write_quit_all`, `reload`, `check_files`; from
+  insert mode `write` closes the insert's undo step first so the buffer is
+  really saved. `void/config/keybinds.md` rewritten as the full reference
+  (every bindable name; a test keeps it complete).
+- **Bench**: sections 4–6 report the median of 5 runs, plus a regex search row.
+
+
+- **Text objects** (`void/edit/textobjects.py`, a step-by-step port of Vim's
+  algorithms): `iw aw iW aW`, `is as`, `ip ap`, quotes `i" a" i' a' i\` a\``,
+  brackets `i( a( ib ab i) a)`, `i{ a{ iB aB i} a}`, `i[ a[ i] a]`, `i< a< i> a>`
+  (multi-line, counts pick outer levels, `i{` on a block whose braces sit on
+  their own lines is linewise, the next block on the line when not inside one),
+  tags `it at`. Work after every operator (`ciw`, `ya"`, `>ip`, `.` repeats
+  them) and in visual mode (`viw`, `va(`; `vawaw`, `vi(i(` and `vipip` grow the
+  selection). New binding kind `textobject:inner_NAME` / `textobject:a_NAME`
+  in the `textobject` keymap, looked up only after an operator or in visual
+  mode, so plain `i` / `a` still insert. 149 new cases (`textobjects.toml`).
+- **`*` `#` `g*` `g#`**: search for the word under (or after) the cursor,
+  whole-word for `*`/`#` (`\<word\>`, only where the text starts/ends with a
+  keyword char), with count, wrapping; after `#`, `n` searches backward and
+  `N` forward (Vim). `d*` etc. work as motions. 23 cases (`search_word.toml`).
+- **`.` repeats visual operators** on an area of the same size at the cursor
+  (Vim's redo_VIsual: same line count, same width on one line or in a block,
+  same end column on a multi-line char selection, to the line end after `$`);
+  `vc` replays the typed text too. 10 cases (`visual_repeat.toml`).
+- **Registers** (Vim's rules): `"a`-`"z`, `"A`-`"Z` append (char text
+  joins, linewise wins), `"0` last yank, `"1`-`"9` deletes spanning lines
+  (shifted), `"-` deletes within a line, `%`/`n`/`*` deletes always use `"1`,
+  `"_` black hole, `""`, read-only `"/` `"%` `":` (writing one is an error),
+  `"x` before or after a count, in visual mode too; `.` repeats with the
+  register and `"1p...` walks `"2`, `"3`...; `:reg` / `:di` lists them; empty
+  register reports "Nothing in register x". 37 cases (`registers.toml`).
+- **System clipboard** (owner decision: off by default, like Vim): `"+` /
+  `"*` (clipboard / primary selection) through `wl-copy`/`wl-paste`, `xclip`,
+  `xsel` or `pbcopy`/`pbpaste` (`void/core/clipboard.py`): looked up at first
+  use, never at startup; no shell, text on stdin, 2 s timeout; a missing or
+  failing tool gives a message and never interrupts the edit (the register
+  keeps its own copy). Settings `clipboard = "off" | "yank" | "all"` and
+  `osc52 = false` (copy through the terminal; never reads). Automatic copying
+  never happens from a `sensitive_paths` file; explicit `"+y` still works.
+  `:reg` never reads the clipboard. Tests use fake tools and can't reach the
+  real clipboard (`tests/test_registers.py`, 27 tests).
+- **Crash-recovery journal** (`void/core/swap.py`), **on by default** like
+  Vim's swap files (owner decision; `swap_journal = false` turns it off). Every applied edit (undo/redo and
+  substitute blocks included) is appended to an owner-only file in
+  `$XDG_STATE_HOME/void/swap/` named by a hash (no paths in the listing),
+  created at the first unsaved edit, deleted on save, tab close and normal
+  exit; compacted into one snapshot past `swap_max_mb` (32); leftovers older
+  than `swap_max_age_days` (7) are deleted; never for `sensitive_paths`. On
+  opening a file a crash left a journal for: a message, then `:recover`
+  (replays it as one undo step, refused if the file changed since) or
+  `:discard`. A file open in another running Void isn't journaled twice.
+  19 tests + a pty test that `kill -9`s Void and recovers.
+- **Persistent undo** (`void/core/undofile.py`), opt-in per D8
+  (`persistent_undo = false`). When on: the whole undo tree (branches,
+  `LineBlock` steps, cursors, origins) is written on every save to an
+  owner-only file in `$XDG_STATE_HOME/void/undo/` and restored when the file
+  is opened again; capped to `persistent_undo_max_steps` (1000) steps before
+  the save; thrown away (and deleted) if the file's size, mtime or text
+  changed outside Void or the history is unreadable; histories older than
+  `persistent_undo_max_age_days` (30) are deleted; never for
+  `sensitive_paths`. 14 tests (`tests/test_undofile.py`).
+- **Fix: `u` / `<C-r>` were recorded for `.`**, so `.` after an undo undid
+  again instead of repeating the last change.
+- **Visual selections take the line break** after `$` and on an empty line
+  (`v$d` joins lines, `vd` on an empty line deletes it), as in Vim.
+
+- **New motions**: `f F t T` (wait for a character), `;` `,` (a repeated `t`/`T`
+  skips the adjacent match), `%` (matching `()[]{}`, searches forward on the
+  line, works across lines), `N%` (go to N percent of the file).
+- **New commands**: `a A I gI`, `C D s S X Y`, `r{char}` (with count; `r<CR>`
+  splits the line), `J` / `gJ` (Vim's space rules), `~`, counted `p`/`P`,
+  `:42` / `:$`, `:w NAME` (an unnamed buffer takes the name; otherwise writes
+  a copy and keeps the buffer's own file and modified state).
+- **Auto-indent** on `o` / `O` / `cc` / `S`; an indent you leave without typing
+  is removed on `<Esc>` or `<CR>` and carried to the next line (Vim).
+- **Deliberate behaviour change: Vim-correct normal-mode cursor.** The cursor
+  never sits past the last character in normal mode (`l` stops on it), `<Esc>`
+  from insert steps left, `$` then `j`/`k` stays at the end of each line, `dd`/`cc`
+  start from the first non-blank. 22 old cases that pinned the old cursor were
+  updated to Vim's results.
+- **Undo/redo cursor** now follows Vim: both go to where the change started
+  (redo used to go to where it ended).
+- **Vim's multi-line operator rules** (`:h exclusive-linewise`, and `d` becoming
+  linewise when only blanks surround the region): `2d$` from column 0 now
+  deletes whole lines like Vim.
+- **Privacy**: new `void/core/state.py`; everything Void stores about the user
+  is owner-only (dirs 0700, files 0600, regardless of umask). The recent-files
+  list used to be world-readable under the default umask; it is tightened on
+  the next write. A test asserts nothing in `void/` imports networking modules.
+- New test files: `tests/conformance/find.toml` (41), `commands.toml` (68),
+  `tests/test_privacy.py`, `:w NAME` tests in `test_files.py`.
+- New dev tools: `tests/vim_oracle.py` (checks every conformance case against
+  real Vim; cases testing Void-only behaviour carry `vim = "reason"`) and
+  `tests/vim_casegen.py` (generates cases whose expected results come from Vim).
+
+Decisions recorded during P3:
+- **Privacy first** is a standing owner rule: no telemetry or unrequested
+  network calls, owner-only stored state, privacy-reducing features opt-in.
+- **System clipboard: off by default**, like Vim and Neovim. `y`/`p` use
+  Void's own register; the clipboard is reached with `"+` / `"*`. OSC 52 (copy
+  over SSH through the terminal) only when `osc52 = true`. Planned setting
+  `clipboard = "off" | "yank" | "all"`; buffers whose path looks sensitive
+  (`.env`, keys, secrets) never sync automatically.
+- **`sensitive_paths` setting (implemented)**: `[".env", ".env.*", "*.key",
+  "*.pem", "id_rsa*", "id_ed25519*", "*secret*"]` by default, checked with
+  `void.core.state.is_sensitive(path)`. Void never copies text from these files
+  on its own (clipboard sync, crash-recovery journal, saved undo history, AI
+  agent context). The config loader now also validates list settings.
+- **Crash recovery on by default** (2026-11-26): the journal is owner-only,
+  deleted on save and normal exit and never written for sensitive files, so
+  the owner accepted it as a default like Vim's swap files.
+- **D9: regex flavour is Python's `re`** (the recommendation, which nim-regex
+  follows too), plus Vim's `\<` `\>` `\c` `\C`.
 
 ## v0.3.0-alpha.1 — first part of the Nim rewrite + overhaul
 
-Phases 0–1 complete, Phase 2 (restructure) steps 1–5 done. Version scheme from
+Phases 0–1 complete, Phase 2 (restructure) steps 1–5 done at the tag; step 6 (replace-all speed-up) finished after it. Version scheme from
 here: alpha while the Python app is being reworked (P2–P3), beta once P3's vim
 fundamentals and crash recovery land, 1.0 when the Nim build becomes the main
 editor (gate G4). Package version `0.3.0a1`, git tag `v0.3.0-alpha.1`.
 
-### Phase 2: restructure (steps 1–5 of 6 done)
+Decisions recorded for upcoming work: user keybinds in `config.toml` as
+`[keys.normal] "<C-s>" = "command:write"` (approved); undo history across
+sessions will be **opt-in** (`persistent_undo = false` by default).
+
+### Phase 2: restructure (done; step 6 landed in `v0.3.0-beta.1`)
 
 ### Architecture (replaces the old `core/buffer.py`, `core/editing.py`, `core/tab.py`, `modes/keybinds.py`, `modes/vim_motions.py`, `modes/visual.py`)
 - **`void/core/document.py` — Document.** Owns text (list of lines), path, file
@@ -113,10 +285,14 @@ editor (gate G4). Package version `0.3.0a1`, git tag `v0.3.0-alpha.1`.
 ### Performance (bench/results/2026-11-26-phase2.md)
 - 200 edits on a 1M-line file: 2.00 s → 9.6 ms; with undo/redo: 3.65 s → 10.9 ms.
 - Keystroke + frame build on 1M lines: 428 µs → 68 µs. Peak RSS on 100 MB: 519 → 320 MB.
-- Replace-all is now Vim-style: `Document.replace_lines` (one edit per changed line,
-  inverse = old line, one pass) with bulk listener notification (`add_listener(fn, bulk=…)`,
-  `LineChanges`); `Edit` became a `NamedTuple`. 1M lines: replace ~2.1 s, undo ~0.65 s.
-- **Regression still open:** that is still ~6× slower than P1's 343 ms (see HANDOFF.md §2).
+- Replace-all is now Vim-style: `/find/repl/g` fuses find and replace (`str.replace` on
+  each line containing the query; no match list is built), and
+  `Document.replace_lines(rows, new_lines)` stores the whole change as one compact
+  `LineBlock` undo record (rows + old lines + new lines, shared with its inverse)
+  instead of an `Edit` and an inverse per line. Listeners get the block once
+  (`add_listener(fn, bulk=…)`); `Edit` became a `NamedTuple`.
+  **1M lines: replace 171 ms (Vim 244 ms, P1 343 ms, worst during P2 80 s); undo/redo 13 ms.**
+  `Revision.edits`/`.inverse` may now hold `LineBlock`s as well as `Edit`s.
 
 ## Phase 1 — stabilise (done)
 Every item has a regression test or conformance case.

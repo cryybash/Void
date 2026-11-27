@@ -82,8 +82,17 @@ def test_transaction_groups_edits():
     assert d.text() == "xybc"
     assert d.undo() == (0, 0)
     assert d.text() == "abc"
-    assert d.redo() == (0, 2)
+    assert d.redo() == (0, 0)         # Vim: redo also goes to where the change started
     assert d.text() == "xybc"
+
+
+def test_undo_redo_cursor_far_from_change_goes_to_first_changed_row():
+    d = doc("a\nb\nc\nd\n  e")
+    d.begin(cursor=(0, 0))            # cursor_before is far from the edited row
+    d.insert((4, 3), "x")
+    d.commit()
+    assert d.undo() == (4, 2)         # first non-blank of the changed row
+    assert d.redo() == (4, 2)
 
 
 def test_nested_transactions_make_one_step():
@@ -273,3 +282,83 @@ def test_anchor_matches_offset_model(initial, ops, anchor_at):
         elif off > s_off:
             off = s_off
         assert _offset(d.lines, a.pos) == off
+
+
+# --- bulk line replacement (substitute) ----------------------------------------
+
+def test_replace_lines_is_one_compact_undo_step():
+    from void.core.document import LineBlock
+    d = doc("a\nb\nc\nd")
+    assert d.replace_lines([0, 2, 3], ["A", "C", "d"]) == 2   # unchanged "d" dropped
+    assert d.lines == ["A", "b", "C", "d"]
+    node = d.current
+    assert len(node.edits) == 1 and type(node.edits[0]) is LineBlock
+    assert node.edits[0].rows == [0, 2]
+    d.undo()
+    assert d.lines == ["a", "b", "c", "d"]
+    d.redo()
+    assert d.lines == ["A", "b", "C", "d"]
+
+
+def test_replace_lines_with_no_change_leaves_no_step():
+    d = doc("a\nb")
+    assert d.replace_lines([0, 1], ["a", "b"]) == 0
+    assert not d.can_undo and not d.modified
+
+
+def test_replace_lines_mixed_with_edits_in_one_step_undoes_in_order():
+    d = doc("ab\ncd")
+    d.begin()
+    d.insert((0, 1), "X")              # "aXb"
+    d.replace_lines([0, 1], ["Q", "R"])
+    d.insert((1, 1), "\nZ")            # line 1 split after the block
+    d.commit()
+    assert d.lines == ["Q", "R", "Z"]
+    d.undo()
+    assert d.lines == ["ab", "cd"]
+    d.redo()
+    assert d.lines == ["Q", "R", "Z"]
+
+
+def test_replace_lines_notifies_plain_and_bulk_listeners():
+    d = doc("one\ntwo\nthree")
+    plain, bulk = [], []
+    d.add_listener(lambda e, end: plain.append((e, end)))
+    d.add_listener(lambda e, end: None, bulk=bulk.append)
+    d.replace_lines([0, 2], ["1", "3"])
+    assert [(e.start, e.end, e.text, end) for e, end in plain] == [
+        ((0, 0), (0, 3), "1", (0, 1)), ((2, 0), (2, 5), "3", (2, 1))]
+    assert len(bulk) == 1 and bulk[0].rows == [0, 2]
+    d.undo()
+    assert plain[-1][0].text == "three" and bulk[-1].new == ["one", "three"]
+
+
+def test_replace_lines_maps_anchors_on_changed_rows_only():
+    d = doc("hello\nworld")
+    on_changed = d.anchor((0, 4))
+    end_of_changed = d.anchor((0, 5))
+    untouched = d.anchor((1, 3))
+    d.replace_lines([0], ["hi"])
+    assert on_changed.pos == (0, 0)    # inside the replaced line: collapses to its start
+    assert end_of_changed.pos == (0, 2)
+    assert untouched.pos == (1, 3)
+
+
+@settings(max_examples=200, deadline=None)
+@given(initial=st.lists(st.text(alphabet="xy", max_size=4), min_size=1, max_size=8),
+       data=st.data())
+def test_replace_lines_matches_model_and_undo_restores(initial, data):
+    d = Document(initial)
+    rows = sorted(data.draw(st.sets(st.integers(0, len(initial) - 1))))
+    new = [data.draw(st.text(alphabet="xyz", max_size=4)) for _ in rows]
+    expected = list(initial)
+    for r, t in zip(rows, new):
+        expected[r] = t
+    changed = sum(initial[r] != t for r, t in zip(rows, new))
+    assert d.replace_lines(rows, new) == changed
+    assert d.lines == expected
+    assert d.modified == bool(changed)
+    d.undo()
+    assert d.lines == initial
+    d.redo()
+    assert d.lines == expected

@@ -94,13 +94,13 @@ b"""
 name = "cw keeps the space after the word"
 before = "|foo bar"
 keys = "cwX<Esc>"
-after = "X| bar"
+after = "|X bar"
 
 [[case]]
 name = "c dollar changes to end of line"
 before = "a|bc"
 keys = "c$X<Esc>"
-after = "aX|"
+after = "a|X"
 
 [[case]]
 name = "e goes to end of word"
@@ -199,7 +199,7 @@ after = "|d"
 name = "dot repeats an insert"
 before = "|ab"
 keys = "iX<Esc>."
-after = "XX|ab"
+after = "|XXab"
 
 [[case]]
 name = "dot repeats o with its text"
@@ -208,13 +208,13 @@ keys = "ob<Esc>."
 after = """
 a
 b
-b|"""
+|b"""
 
 [[case]]
 name = "dot repeats cw"
 before = "|foo bar"
 keys = "cwX<Esc>w."
-after = "X X|"
+after = "X |X"
 
 [[case]]
 name = "dot with no previous change does nothing"
@@ -275,9 +275,7 @@ before = """
 cd
 ef"""
 keys = "2d$"
-after = """
-|
-ef"""
+after = "|ef"
 
 [[case]]
 name = "visual line with counted j"

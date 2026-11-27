@@ -71,10 +71,14 @@ class EventLoop:
 
     # -- timers ------------------------------------------------------------------
 
-    def set_timer(self, name, delay):
-        """Fire `name` after `delay` seconds (None cancels it)."""
+    def set_timer(self, name, delay, keep=False):
+        """Fire `name` after `delay` seconds (None cancels it). With `keep`, a
+        timer already running under that name is left as it is (for periodic
+        checks that must not be pushed back by every loop iteration)."""
         if delay is None:
             self._timers.pop(name, None)
+        elif keep and name in self._timers:
+            return
         else:
             self._timers[name] = time.monotonic() + max(delay, 0)
 

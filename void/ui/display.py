@@ -314,25 +314,25 @@ def draw_status_bar(stdscr, row, window, cursor, filename, modified, mode, searc
 
     safe_addstr(stdscr, row, 0, status, stdscr.color(COLOR_STATUS))
 
-def draw_search_highlights(stdscr, buffer, window, editor_rows, ln_width, max_cols, search_state, row_offset=0): 
-    if not search_state.active or not search_state.query:
-        return
-        
-    query = search_state.query
-    query_len = len(query)
-    
-    for match_idx, (match_row, match_col) in enumerate(search_state.matches):
-        screen_row = match_row - window.row
-        if screen_row < 0 or screen_row >= editor_rows:
-            continue
-
-        if match_idx == search_state.match_index:
-            color = stdscr.color(COLOR_SEARCH_CURRENT)
-        else:
-            color = stdscr.color(COLOR_SEARCH_MATCH)
-
-        draw_text_span(stdscr, screen_row + row_offset, buffer[match_row], match_col,
-                       match_col + query_len, window.col, ln_width, max_cols, color)
+def draw_search_highlights(stdscr, buffer, window, editor_rows, ln_width, max_cols, search_state, row_offset=0):
+    """Highlight matches on the visible lines only (always current, even right
+    after an edit; costs one regex scan per visible line). While a pattern is
+    being typed, its matches are shown instead (incremental search)."""
+    pattern = search_state.preview
+    if pattern is None:
+        if not search_state.active or search_state.pattern is None:
+            return
+        pattern = search_state.pattern
+    current = search_state.current if search_state.preview is None else None
+    match_color = stdscr.color(COLOR_SEARCH_MATCH)
+    current_color = stdscr.color(COLOR_SEARCH_CURRENT)
+    last = min(window.row + editor_rows, len(buffer))
+    for row in range(window.row, last):
+        line = buffer[row]
+        for start, end in search_state.line_spans(line, pattern):
+            color = current_color if current == (row, start) else match_color
+            draw_text_span(stdscr, row - window.row + row_offset, line, start,
+                           max(end, start + 1), window.col, ln_width, max_cols, color)
 
 # Highlight the matching bracket/quote pair for the character under the cursor
 def draw_matching_pair(stdscr, buffer, window, cursor, ln_width, max_cols, editor_rows, row_offset=0):

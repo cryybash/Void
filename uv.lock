@@ -293,7 +293,7 @@ wheels = [
 
 [[package]]
 name = "void-editor"
-version = "0.3.0a1"
+version = "0.3.0b1"
 source = { editable = "." }
 
 [package.optional-dependencies]

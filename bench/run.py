@@ -222,41 +222,57 @@ def main():
     buf = void_buffer(million)
     sess = void_session(buf, row=500_000)
     void_keys(sess, "i")
+    void_keys(sess, "x" * 20, draw=True)    # warm up: the first frame pays one-time costs
     n = 200
     per_key = void_keys(sess, "x" * n, draw=True) / n
-    add("keystroke in insert mode + frame build, 1M lines", per_key, None)
+    add("keystroke in insert mode + frame build, 1M lines (after 20 warm-up keys)",
+        per_key, None)
 
-    print(f"4. {args.edits} edits / undos / redos, 1M-line buffer")
+    reps = 5
+    med = statistics.median
+
+    print(f"4. {args.edits} edits / undos / redos, 1M-line buffer (median of {reps})")
     n = args.edits
-    sess = void_session(void_buffer(million), row=500_000)
-    t_edit = void_keys(sess, "ix<Esc>" * n)
-    t_undo = void_keys(sess, "u" * n)
-    t_redo = void_keys(sess, "<C-r>" * n)
+    t_edit, t_all = [], []
+    for _ in range(reps):
+        sess = void_session(void_buffer(million), row=500_000)
+        e = void_keys(sess, "ix<Esc>" * n)
+        t_edit.append(e)
+        t_all.append(e + void_keys(sess, "u" * n) + void_keys(sess, "<C-r>" * n))
     setup = ["set undolevels=100000", "500000"]
-    vim_edit = vim_timed(million, setup,
-                         [f'for i in range({n}) | exe "normal! ix\\<Esc>" | let &ul = &ul | endfor'])
-    vim_all = vim_timed(million, setup,
-                        [f'for i in range({n}) | exe "normal! ix\\<Esc>" | let &ul = &ul | endfor',
-                         f"for i in range({n}) | silent undo | endfor",
-                         f"for i in range({n}) | silent redo | endfor"])
-    add(f"{n} single-char edits (each its own undo step)", t_edit, vim_edit)
-    add(f"{n} edits + {n} undos + {n} redos", t_edit + t_undo + t_redo, vim_all)
+    edits = f'for i in range({n}) | exe "normal! ix\\<Esc>" | let &ul = &ul | endfor'
+    vim_edit = med(vim_timed(million, setup, [edits]) for _ in range(reps))
+    vim_all = med(vim_timed(million, setup, [edits, f"for i in range({n}) | silent undo | endfor",
+                                             f"for i in range({n}) | silent redo | endfor"])
+                  for _ in range(reps))
+    add(f"{n} single-char edits (each its own undo step), median of {reps}", med(t_edit), vim_edit)
+    add(f"{n} edits + {n} undos + {n} redos, median of {reps}", med(t_all), vim_all)
 
-    print("5. :%s/foo/bar/g over 1M lines")
-    sess = void_session(void_buffer(million))
-    t_rep = void_keys(sess, "/foo/bar/g<CR>")
-    vim_rep = vim_timed(million, [], ["silent %s/foo/bar/g"])
-    add("replace all `foo`→`bar`, 1M lines", t_rep, vim_rep)
+    print(f"5. :%s/foo/bar/g over 1M lines (median of {reps})")
+    t_rep = []
+    for _ in range(reps):
+        sess = void_session(void_buffer(million))
+        t_rep.append(void_keys(sess, "/foo/bar/g<CR>"))
+    vim_rep = med(vim_timed(million, [], ["silent %s/foo/bar/g"]) for _ in range(reps))
+    add(f"replace all `foo`→`bar`, 1M lines, median of {reps}", med(t_rep), vim_rep)
 
-    print("6. literal search over 1M lines")
+    print(f"6. search over 1M lines (median of {reps})")
+    from void.core.document import Document
     from void.modes.search import SearchState
 
-    s = SearchState()
-    start = time.perf_counter()
-    s.find_all(buf, "ipsum")
-    t_find = time.perf_counter() - start
-    vim_find = vim_timed(million, [], ["silent %s/ipsum//gn"])
-    add("find all `ipsum`, 1M lines", t_find, vim_find)
+    doc = Document(buf)
+    t_find, t_regex = [], []
+    for _ in range(reps):
+        start = time.perf_counter()
+        SearchState().find_all(doc, "ipsum")
+        t_find.append(time.perf_counter() - start)
+        start = time.perf_counter()
+        SearchState().find_all(doc, r"\bip\w+m\b")
+        t_regex.append(time.perf_counter() - start)
+    vim_find = med(vim_timed(million, [], ["silent %s/ipsum//gn"]) for _ in range(reps))
+    vim_regex = med(vim_timed(million, [], [r"silent %s/\<ip\w\+m\>//gn"]) for _ in range(reps))
+    add(f"find all `ipsum`, 1M lines, median of {reps}", med(t_find), vim_find)
+    add(f"find all regex `\\bip\\w+m\\b`, 1M lines, median of {reps}", med(t_regex), vim_regex)
 
     date = datetime.date.today().isoformat()
     os.makedirs(RESULTS, exist_ok=True)

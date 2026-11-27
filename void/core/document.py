@@ -35,6 +35,7 @@ import itertools
 import time
 import weakref
 import bisect
+import operator
 from typing import NamedTuple
 
 from void.core.fileio import FileFormat
@@ -84,21 +85,40 @@ def map_pos(pos, edit, inserted_end, stick_right=False):
     return (pos[0] + inserted_end[0] - end[0], pos[1])
 
 
-class LineChanges:
-    """A batch of whole-line replacements (rows ascending) for bulk listeners."""
+class LineBlock:
+    """Whole-line replacements stored compactly, like Vim's undo entries.
 
-    __slots__ = ("rows", "edits")
+    A substitute over a million lines is one record (rows ascending, the old
+    lines, the new lines) instead of an `Edit` plus an inverse per line. The
+    inverse block shares the same lists with `old` and `new` swapped. Bulk
+    listeners receive the block itself; `edits` expands it for everyone else.
+    """
 
-    def __init__(self, rows, edits):
+    __slots__ = ("rows", "old", "new")
+
+    def __init__(self, rows, old, new):
         self.rows = rows
-        self.edits = edits
+        self.old = old
+        self.new = new
+
+    @property
+    def start(self):
+        return (self.rows[0], 0)
+
+    def inverted(self):
+        return LineBlock(self.rows, self.new, self.old)
+
+    @property
+    def edits(self):
+        """The block as plain per-line edits (allocates: avoid on hot paths)."""
+        return [Edit((r, 0), (r, len(o)), n) for r, o, n in zip(self.rows, self.old, self.new)]
 
     def edit_at(self, row):
         """The edit for `row`, with `end_after` set, or None if the row didn't change."""
         i = bisect.bisect_left(self.rows, row)
         if i < len(self.rows) and self.rows[i] == row:
-            edit = self.edits[i]
-            return _EditWithEnd(edit, (row, len(edit.text)))
+            new = self.new[i]
+            return _EditWithEnd(Edit((row, 0), (row, len(self.old[i])), new), (row, len(new)))
         return None
 
 
@@ -126,7 +146,11 @@ class Anchor:
 
 
 class Revision:
-    """One undo step: the edits it made, their inverse and where the cursor was."""
+    """One undo step: the edits it made, their inverse and where the cursor was.
+
+    `edits` and `inverse` hold `Edit`s, or a `LineBlock` for a bulk line
+    replacement (substitute); code that walks them must handle both.
+    """
 
     __slots__ = ("id", "parent", "children", "edits", "inverse", "origin",
                  "cursor_before", "cursor_after", "time", "depth", "redo_child")
@@ -219,7 +243,7 @@ class Document:
 
         `bulk(changes)`, if given, is called once instead of `fn` per line when
         many whole lines are replaced at once (substitute). `changes` is a
-        `LineChanges`: rows in ascending order plus each row's edit.
+        `LineBlock`: rows in ascending order with their old and new text.
         """
         self._listeners.append(fn)
         if bulk is not None:
@@ -259,38 +283,45 @@ class Document:
         for fn in self._listeners:
             fn(edit, inserted_end)
 
-    def replace_lines(self, changes, origin="user", cursor=None):
-        """Replace whole lines: `changes` is an iterable of (row, new_text), rows
-        ascending, no newlines. Returns the number of lines changed.
+    def replace_lines(self, rows, new_lines, origin="user", cursor=None):
+        """Replace whole lines: `rows` ascending, `new_lines[i]` (no newlines)
+        replaces row `rows[i]`. Returns the number of lines changed.
 
-        The bulk path used by substitute, done the way Vim does it: each changed
-        line is one edit whose inverse is the old line, applied in one pass, and
-        listeners hear about the whole batch once instead of once per line.
+        The bulk path used by substitute, done the way Vim does it: one compact
+        undo record (`LineBlock`) holding each changed line once, applied in one
+        pass, and listeners hear about the whole batch once.
         """
+        lines = self.lines
+        old = [lines[r] for r in rows]
+        if any(map(operator.eq, old, new_lines)):     # drop lines that don't change
+            keep = [i for i, (o, n) in enumerate(zip(old, new_lines)) if o != n]
+            rows = [rows[i] for i in keep]
+            old = [old[i] for i in keep]
+            new_lines = [new_lines[i] for i in keep]
+        else:
+            rows, new_lines = list(rows), list(new_lines)
+        if not rows:
+            return 0
         own = self._txn is None
         if own:
             self.begin(origin=origin, cursor=cursor)
         txn = self._txn
         assert txn is not None
-        lines = self.lines
-        rows, row_edits, inverse = [], [], []
         try:
-            for row, new in changes:
-                old = lines[row]
-                if new == old:
-                    continue
-                lines[row] = new
-                rows.append(row)
-                row_edits.append(Edit((row, 0), (row, len(old)), new))
-                inverse.append(Edit((row, 0), (row, len(new)), old))
-            txn.edits.extend(row_edits)
-            txn.inverse.extend(inverse)
-            if rows:
-                self._notify_lines(LineChanges(rows, row_edits))
+            block = LineBlock(rows, old, new_lines)
+            self._apply_block(block)
+            txn.edits.append(block)
+            txn.inverse.append(block.inverted())
         finally:
             if own:
                 self.commit()
         return len(rows)
+
+    def _apply_block(self, block):
+        lines = self.lines
+        for r, text in zip(block.rows, block.new):
+            lines[r] = text
+        self._notify_lines(block)
 
     def _notify_lines(self, changes):
         if len(self._anchors):
@@ -305,6 +336,36 @@ class Document:
             else:
                 for edit in changes.edits:
                     fn(edit, (edit.start[0], len(edit.text)))
+
+    def _apply_any(self, item):
+        """Apply an Edit or a LineBlock; returns the (first, last) rows it touched."""
+        if type(item) is LineBlock:
+            self._apply_block(item)
+            return item.rows[0], item.rows[-1]
+        _, end = self._apply_raw(item)
+        return item.start[0], end[0]
+
+    def _apply_all(self, items):
+        top, bottom = None, None
+        for item in items:
+            first, last = self._apply_any(item)
+            top = first if top is None else min(top, first)
+            bottom = last if bottom is None else max(bottom, last)
+        return top, bottom
+
+    def _cursor_for(self, node, top, bottom):
+        """Where undo/redo of `node` leaves the cursor (Vim's rule).
+
+        Both go back to where the cursor was when the change started, if that
+        is within a line of the changed rows; otherwise to the first non-blank
+        of the first changed row.
+        """
+        before = node.cursor_before
+        if before is not None and top - 1 <= before[0] <= bottom + 1:
+            return self.clamp(before)
+        row = min(top, self.bottom)
+        line = self.lines[row]
+        return (row, len(line) - len(line.lstrip()))
 
     def _check(self, edit):
         (r1, c1), (r2, c2) = edit.start, edit.end
@@ -342,7 +403,7 @@ class Document:
     def _record(self, edit, inverse):
         txn = self._txn
         assert txn is not None
-        if txn.edits:
+        if txn.edits and type(txn.edits[-1]) is Edit:
             prev, prev_inv = txn.edits[-1], txn.inverse[-1]
             # Typing: a pure insertion right where the previous one ended
             if (prev.start == prev.end and edit.start == edit.end and not prev_inv.text
@@ -445,6 +506,11 @@ class Document:
     def in_transaction(self):
         return self._txn is not None
 
+    def set_cursor_before(self, cursor):
+        """Record where the open step "started" (a, A, I move the cursor first, as in Vim)."""
+        if self._txn is not None and not self._txn.edits:
+            self._txn.cursor_before = cursor
+
     def set_cursor_after(self, cursor):
         """Record where the cursor ended up for the open (or just closed) step."""
         if self._txn is not None:
@@ -482,11 +548,10 @@ class Document:
             return None
         parent = node.parent
         assert parent is not None
-        for edit in reversed(node.inverse):
-            self._apply_raw(edit)
+        top, bottom = self._apply_all(reversed(node.inverse))
         parent.redo_child = node
         self.current = parent
-        return self.clamp(node.cursor_before)
+        return self._cursor_for(node, top, bottom)
 
     def redo(self):
         """Redo along the most recently used branch. Returns the cursor, or None."""
@@ -494,10 +559,9 @@ class Document:
         node = self.current.redo_child
         if node is None:
             return None
-        for edit in node.edits:
-            self._apply_raw(edit)
+        top, bottom = self._apply_all(node.edits)
         self.current = node
-        return self.clamp(node.cursor_after)
+        return self._cursor_for(node, top, bottom)
 
     @property
     def can_undo(self):

@@ -22,6 +22,9 @@ from void.core.document import map_pos
 from void.core.textwidth import col_to_x
 
 
+END_OF_LINE = 1 << 62     # col_hint after $: "the end of whatever line I'm on"
+
+
 class Cursor:
     """A position plus the column vertical motion tries to return to."""
 
@@ -57,6 +60,16 @@ class Cursor:
         """Move without changing the remembered column (j, k, Ctrl-D...)."""
         self.row = row
         self._col = col
+
+    def restore(self, row, col, col_hint):
+        """Put back a saved position and remembered column (incsearch cancel)."""
+        self.row, self._col, self._col_hint = row, col, col_hint
+
+    def set_to_end(self, row, col):
+        """Move and make later vertical motion stick to the end of each line ($)."""
+        self.row = row
+        self._col = col
+        self._col_hint = END_OF_LINE
 
     def clamp(self, doc):
         self.row = max(0, min(self.row, doc.bottom))

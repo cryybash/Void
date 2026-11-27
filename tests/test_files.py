@@ -112,3 +112,29 @@ def test_find_tab_normalises_paths(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     tm, _ = _open("x.txt")
     assert tm.find_tab(os.path.join(str(tmp_path), "x.txt")) == 0
+
+
+# -- :w NAME (P3) ------------------------------------------------------------------
+
+def test_w_name_on_named_buffer_writes_a_copy(tmp_path):
+    from void.headless import feed
+    p = tmp_path / "a.txt"
+    p.write_bytes(b"one\n")
+    ed, tab = _open(p)
+    feed(ed, "xx")                       # modified, unsaved
+    copy = tmp_path / "b.txt"
+    feed(ed, f":w {copy}<CR>")
+    assert copy.read_bytes() == b"e\n"
+    assert p.read_bytes() == b"one\n"    # own file untouched
+    assert tab.filename == str(p)        # buffer keeps its name ...
+    assert tab.modified                  # ... and its modified state (Vim)
+
+
+def test_w_name_on_unnamed_buffer_takes_the_name(tmp_path):
+    from void.headless import feed, make_editor
+    ed = make_editor(["hello"])
+    target = tmp_path / "new.txt"
+    feed(ed, f":w {target}<CR>")
+    assert target.read_bytes() == b"hello\n"
+    assert ed.tabs[0].filename == str(target)
+    assert not ed.tabs[0].modified

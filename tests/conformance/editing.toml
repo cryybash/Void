@@ -161,26 +161,27 @@ mode = "insert"
 
 [[case]]
 name = "enter after colon auto-indents"
-before = "if x:|"
-keys = "i<CR>"
+before = "if x|:"
+keys = "a<CR>"
 after = """
 if x:
     |"""
 mode = "insert"
+vim = "Void indents after ':' (Python-style)"
 
 [[case]]
 name = "enter keeps current indentation"
-before = "    foo|"
-keys = "i<CR>"
+before = "    fo|o"
+keys = "a<CR>x"
 after = """
     foo
-    |"""
+    x|"""
 mode = "insert"
 
 [[case]]
 name = "backspace deletes previous char"
-before = "abc|"
-keys = "i<BS>"
+before = "ab|c"
+keys = "a<BS>"
 after = "ab|"
 mode = "insert"
 
@@ -199,6 +200,7 @@ before = "        |x"
 keys = "i<BS>"
 after = "    |x"
 mode = "insert"
+vim = "Void's backspace removes one indent level"
 
 [[case]]
 name = "auto-pair inserts closing bracket"
@@ -206,12 +208,13 @@ before = "|"
 keys = "i("
 after = "(|)"
 mode = "insert"
+vim = "auto-pairs"
 
 [[case]]
 name = "esc returns to normal mode"
 before = "|abc"
 keys = "ix<Esc>"
-after = "x|abc"
+after = "|xabc"
 mode = "normal"
 
 [[case]]
@@ -224,7 +227,7 @@ after = "|abc"
 name = "redo reapplies an undone insert"
 before = "|abc"
 keys = "ixyz<Esc>u<C-r>"
-after = "xyz|abc"
+after = "|xyzabc"
 
 [[case]]
 name = "undo reverts dd"
@@ -234,7 +237,7 @@ d|ef"""
 keys = "ddu"
 after = """
 abc
-d|ef"""
+|def"""
 
 # ---------------------------------------------------------------
 # Regression cases for the Part A fixes (Phase 1)
@@ -244,13 +247,15 @@ d|ef"""
 name = "x on empty line keeps redo history"
 before = "|"
 keys = "ia<Esc>ux<C-r>"
-after = "a|"
+after = "|a"
+vim = "Vim's beep flushes the keys typed after it"
 
 [[case]]
 name = "p with empty clipboard keeps redo history"
 before = "|"
 keys = "ia<Esc>up<C-r>"
-after = "a|"
+after = "|a"
+vim = "Vim's beep flushes the keys typed after it"
 
 [[case]]
 name = "undo back to saved state is not modified"
@@ -293,6 +298,7 @@ before = "ab|c"
 keys = "i<Resize>"
 after = "ab|c"
 mode = "insert"
+vim = "<Resize> is a Void-only key"
 
 [[case]]
 name = "charwise visual yank pastes charwise"
@@ -354,45 +360,47 @@ b
 name = "Del in insert mode deletes forward"
 before = "a|bc"
 keys = "i<Del><Esc>"
-after = "a|c"
+after = "|ac"
 
 [[case]]
 name = "Del at end of line joins next"
 before = """
-ab|
+a|b
 cd"""
-keys = "i<Del><Esc>"
-after = "ab|cd"
+keys = "a<Del><Esc>"
+after = "a|bcd"
 
 [[case]]
 name = "Right arrow in insert mode"
 before = "|abc"
 keys = "i<Right>X<Esc>"
-after = "aX|bc"
+after = "a|Xbc"
 
 [[case]]
 name = "End in insert mode goes past last char"
 before = "|abc"
 keys = "i<End>X<Esc>"
-after = "abcX|"
+after = "abc|X"
 
 [[case]]
 name = "auto-pair double quote on empty line"
 before = "|"
 keys = 'i"<Esc>'
-after = '"|"'
+after = '|""'
+vim = "auto-pairs"
 
 [[case]]
 name = "auto-pair paren not before a word"
 before = "|x"
 keys = "i(<Esc>"
-after = "(|x"
+after = "|(x"
 
 [[case]]
 name = "Tab key inserts a tab"
 before = "|a"
 keys = "i<Tab><Esc>"
-after = "\t|a"
+after = "|\ta"
+vim = "Void inserts a literal tab (the oracle uses expandtab)"
 
 [[case]]
 name = "enter at column 0 inserts blank line above"
@@ -408,7 +416,7 @@ before = """
 a
 |b"""
 keys = "i<BS>X<Esc>"
-after = "aX|b"
+after = "a|Xb"
 
 [[case]]
 name = "Del in normal mode deletes char"
@@ -428,12 +436,14 @@ name = "d then invalid key cancels operator"
 before = "a|b"
 keys = "dzx"
 after = "|a"
+vim = "Vim's beep flushes the keys typed after it"
 
 [[case]]
 name = "y then invalid key cancels operator"
 before = "a|bc"
 keys = "yzx"
 after = "a|c"
+vim = "Vim's beep flushes the keys typed after it"
 
 [[case]]
 name = "dw on last word stays on its line"

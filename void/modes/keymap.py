@@ -17,14 +17,19 @@
 Keys are written in Vim notation ("dd", "<C-d>", "<Left>", "gg"). A binding
 is a string "kind:name":
 
-    motion:NAME     a motion from void.edit.motions (moves; usable after an operator)
+    motion:NAME     a motion from void.edit.motions (moves; usable after an operator).
+                    f / t / F / T wait for one more key: the character to find
     operator:NAME   waits for a motion (or its own key again for whole lines)
-    command:NAME    an editor command (void.modes.dispatch.COMMANDS)
+    command:NAME    an editor command (void.modes.editor.COMMANDS); r waits for a character
+    textobject:NAME inner_X / a_X from void.edit.textobjects; only after an operator or
+                    in visual mode (the "textobject" table is looked up first then)
 
 Operator-pending mode has no table of its own: it accepts every motion bound
 in normal mode, which is what makes "d" + any motion work.
 
-User keybinds (Phase 3) will be layered on top with `Keymap.bind`.
+User keybinds from config.toml ([keys.normal] etc.) are layered on top with
+`Keymap.bind` / `Keymap.unbind` (Editor.apply_user_keys checks the names). One
+more kind exists for them: `ex:CMD` runs an ex command (`ex:w`, `ex:%s/a/b/g`).
 """
 
 import re
@@ -98,6 +103,17 @@ class Keymap:
             node = node.children.setdefault(k, _Node())
         node.binding = action
 
+    def unbind(self, keys):
+        """Remove the binding of `keys` (longer bindings starting with it stay)."""
+        node = self.root
+        for k in parse_keys(keys):
+            node = node.children.get(k)
+            if node is None:
+                return False
+        found = node.binding is not None
+        node.binding = None
+        return found
+
     def lookup(self, seq):
         """(binding or None, is_prefix_of_longer_sequence) for a key sequence."""
         node = self.root
@@ -136,6 +152,17 @@ _MOVEMENT = {
     "gg": "motion:goto_first_line",
     "n": "motion:search_next",
     "N": "motion:search_prev",
+    "*": "motion:search_word_forward",
+    "#": "motion:search_word_backward",
+    "g*": "motion:search_text_forward",
+    "g#": "motion:search_text_backward",
+    "f": "motion:find_char_forward",
+    "F": "motion:find_char_backward",
+    "t": "motion:till_char_forward",
+    "T": "motion:till_char_backward",
+    ";": "motion:repeat_find",
+    ",": "motion:repeat_find_reverse",
+    "%": "motion:match_pair",
     "<C-d>": "command:half_page_down",
     "<C-u>": "command:half_page_up",
     "<PageUp>": "command:page_up",
@@ -154,6 +181,20 @@ NORMAL = {
     "p": "command:put_after",
     "P": "command:put_before",
     "i": "command:insert",
+    "a": "command:append",
+    "A": "command:append_end",
+    "I": "command:insert_first_non_blank",
+    "gI": "command:insert_line_start",
+    "C": "command:change_to_end",
+    "D": "command:delete_to_end",
+    "s": "command:substitute_char",
+    "S": "command:substitute_line",
+    "X": "command:delete_char_before",
+    "Y": "command:yank_line",
+    "r": "command:replace_char",
+    "J": "command:join_lines",
+    "gJ": "command:join_lines_raw",
+    "~": "command:toggle_case",
     "o": "command:open_below",
     "O": "command:open_above",
     "u": "command:undo",
@@ -164,6 +205,7 @@ NORMAL = {
     "<C-v>": "command:visual_block",
     ":": "command:command_line",
     "/": "command:search_prompt",
+    "?": "command:search_prompt_backward",
     "<Esc>": "command:clear_search",
     "gt": "command:next_tab",
     "gT": "command:prev_tab",
@@ -171,6 +213,7 @@ NORMAL = {
 
 VISUAL = {
     **_MOVEMENT,
+    ":": "command:visual_command_line",
     "<Esc>": "command:visual_exit",
     "v": "command:visual_char",
     "V": "command:visual_line",
@@ -182,6 +225,21 @@ VISUAL = {
     ">": "operator:indent",
     "<lt>": "operator:dedent",
 }
+
+# Text objects: used after an operator ("diw") and in visual mode ("vi(").
+# "inner_NAME" / "a_NAME" name an object in void.edit.textobjects.TEXT_OBJECTS.
+_OBJECT_KEYS = {
+    "w": "word", "W": "WORD", "s": "sentence", "p": "paragraph",
+    '"': "double_quote", "'": "single_quote", "`": "backtick",
+    "(": "paren", ")": "paren", "b": "paren",
+    "{": "brace", "}": "brace", "B": "brace",
+    "[": "bracket", "]": "bracket",
+    "<lt>": "angle", ">": "angle",
+    "t": "tag",
+}
+TEXTOBJECT = {f"{prefix}{key}": f"textobject:{kind}_{name}"
+              for key, name in _OBJECT_KEYS.items()
+              for prefix, kind in (("i", "inner"), ("a", "a"))}
 
 # Insert mode: only special keys are bound; text is inserted directly.
 INSERT = {
@@ -202,7 +260,8 @@ INSERT = {
 
 
 def default_keymaps():
-    maps = {"normal": Keymap(NORMAL), "visual": Keymap(VISUAL), "insert": Keymap(INSERT)}
+    maps = {"normal": Keymap(NORMAL), "visual": Keymap(VISUAL), "insert": Keymap(INSERT),
+            "textobject": Keymap(TEXTOBJECT)}
     # KEY_BACKSPACE (from curses) is another spelling of <BS>
     maps["insert"].root.children["KEY_BACKSPACE"] = maps["insert"].root.children["\x7f"]
     return maps

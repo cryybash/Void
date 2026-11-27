@@ -36,7 +36,7 @@ after = "aa|bbc"
 name = "v c replaces selection"
 before = "a|bcd"
 keys = "vlcX<Esc>"
-after = "aX|d"
+after = "a|Xd"
 mode = "normal"
 
 [[case]]
@@ -201,3 +201,32 @@ keys = "<C-v>jy$p"
 after = """
 ab|a
 cdc"""
+
+# The selection takes the line break after $ and on an empty line (Vim).
+[[case]]
+name = "v on empty line deletes the line break"
+before = """
+a
+|
+b"""
+keys = "vd"
+after = """
+a
+|b"""
+
+[[case]]
+name = "v$ includes the line break"
+before = """
+a|bc
+def"""
+keys = "v$d"
+after = "a|def"
+
+[[case]]
+name = "vj$ to the end"
+before = """
+a|bc
+de
+fg"""
+keys = "vj$d"
+after = "a|fg"

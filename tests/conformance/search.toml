@@ -52,18 +52,42 @@ before = "|a foo b foo"
 keys = "/foo/X/g<CR>"
 after = "|a X b X"
 modified = true
+vim = "Void's /find/repl/g prompt syntax"
+
+[[case]]
+name = "replace all across lines, then undo restores text and cursor"
+before = """
+x foo
+fo|o bar
+baz"""
+keys = "/foo/X/g<CR>u"
+after = """
+x foo
+fo|o bar
+baz"""
+modified = false
+vim = "Void's /find/repl/g prompt syntax"
+
+[[case]]
+name = "replace all with no match changes nothing"
+before = "ab c|d"
+keys = "/zz/X/g<CR>"
+after = "ab c|d"
+modified = false
 
 [[case]]
 name = "replace with confirm, accept all"
 before = "|foo foo"
 keys = "/foo/X/gc<CR>a"
 after = "|X X"
+vim = "Void's /find/repl/g prompt syntax"
 
 [[case]]
 name = "replace with confirm, y then q"
 before = "|foo foo"
 keys = "/foo/X/gc<CR>yq"
 after = "X |foo"
+vim = "Void's /find/repl/g prompt syntax"
 
 [[case]]
 name = "escape in search prompt cancels"
@@ -78,15 +102,18 @@ name = "replace all with overlapping pattern"
 before = "|aaa"
 keys = "/aa/X/g<CR>"
 after = "|Xa"
+vim = "Void's /find/repl/g prompt syntax"
 
 [[case]]
 name = "confirm-replace when replacement contains the query"
 before = "|ab ab"
 keys = "/ab/abab/gc<CR>yyy"
-after = "abab |abab"
+after = "|abab abab"  # out of matches: start of the last changed line (Vim)
+vim = "Void's /find/repl/g prompt syntax"
 
 [[case]]
 name = "confirm-replace y twice replaces matches in order"
 before = "|a1 a2 a3"
 keys = "/a/X/gc<CR>yy"
 after = "X1 X2 |a3"
+vim = "Void's /find/repl/g prompt syntax"

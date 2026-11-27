@@ -31,6 +31,17 @@ ENABLE_BRACKETED_PASTE = "\x1b[?2004h"
 DISABLE_BRACKETED_PASTE = "\x1b[?2004l"
 
 
+# Terminal focus reporting (xterm's mode 1004): ESC [ I when the window gains
+# focus, ESC [ O when it loses it. Void checks open files for outside changes
+# on focus-in. Terminals that don't know the mode ignore it.
+ENABLE_FOCUS_EVENTS = "\x1b[?1004h"
+DISABLE_FOCUS_EVENTS = "\x1b[?1004l"
+FOCUS_IN = "KEY_FOCUS_IN"
+FOCUS_OUT = "KEY_FOCUS_OUT"
+_FOCUS = {"[I": FOCUS_IN, "[O": FOCUS_OUT}
+_FOCUS_KEYNAMES = {"kxIN": FOCUS_IN, "kxOUT": FOCUS_OUT}
+
+
 class Paste(str):
     """Text that arrived as one bracketed paste."""
 
@@ -53,6 +64,8 @@ def _keyname(code):
         return f"KEY_CODE({code})"
     if name.startswith("KEY_"):
         return name
+    if name in _FOCUS_KEYNAMES:          # terminfo's focus keys (newer ncurses)
+        return _FOCUS_KEYNAMES[name]
     return f"KEY_CODE({code})"
 
 
@@ -119,6 +132,8 @@ def read_key(stdscr, timeout_ms=None):
 
     if "".join(pending) == PASTE_START:
         return _read_paste(stdscr)
+    if "".join(pending) in _FOCUS:
+        return _FOCUS["".join(pending)]
 
     # Not a paste: put the extra keys back so they're read next.
     unget = getattr(stdscr, "unget_wch", None) or curses.unget_wch

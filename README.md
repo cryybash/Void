@@ -31,17 +31,22 @@ That being said -- it works. You can open files, edit them, save them, search th
 
 ## Features
 
-- **Vim motions** — `h` `j` `k` `l`, `w` `b`, `gg` `G`, `d` + motion, `yy`, `p`, and more
+- **Vim motions** — `h` `j` `k` `l`, `w` `b` `e`, `gg` `G`, `f` `t` `;` `,`, `%`, `*` `#`, and more; every Vim behaviour is checked against real Vim
+- **Operators and text objects** — `d` `c` `y` `>` `<` with any motion or text object (`ciw`, `da"`, `yi(`, `>ip`, `dit`, `d/foo`), counts, and `.` to repeat
+- **Registers and clipboard** — `"a`–`"z`, numbered and small-delete registers, `"_`, and the system clipboard through `"+` / `"*` (off unless you ask)
 - **Modal editing** — Normal, Insert, Visual, and Command modes
 - **Visual mode** — Character (`v`), Line (`V`), and Block (`Ctrl+V`) selection with delete, yank, change, and indent operations
 - **Tabbed buffers** — Open multiple files, switch between them with `gt`/`gT` or `:tabn`/`:tabp`
 - **Integrated terminal** — Toggle an inline shell panel with `Ctrl+T`, run commands without leaving the editor
 - **File finder** — Browse and open files from a side panel with `Ctrl+F`
-- **Search and replace** — `/query` to search, `/find/replace/g` for bulk replace, `/find/replace/gc` for confirmation-based replace
+- **Search and replace** — regex `/` and `?` with incremental highlighting, `ignorecase`/`smartcase`, `:s/pat/rep/gc` with ranges (`:%s`, `:'<,'>s`, `:3,7s`), and the quick `/find/replace/g` form
+- **Crash recovery** — unsaved edits are journaled; after a crash `:recover` brings them back
+- **Files changed outside Void** — detected and reloaded (undoable), or you're asked if you changed them too
+- **Your own keybinds** — `[keys.normal]` etc. in `config.toml`, including `ex:` commands and insert mappings like `jk`
 - **Syntax highlighting** — Token-based highlighting for Python, C++, C, Rust and JavaScript (more languages to come)
 - **Auto-indentation** — Smart indent that respects Python block structures
 - **Auto-pairing** — Brackets, braces, parentheses, and quotes auto-close in Insert mode
-- **Undo/Redo** — Full undo history with `u` and `Ctrl+R`
+- **Undo/Redo** — Undo tree with `u` and `Ctrl+R`; optional undo history that survives restarts
 - **Bracket matching** — Highlights the matching bracket or quote under the cursor
 - **Indent guides** — Vertical guides drawn through indentation levels, with active block highlighting
 - **Cursor line highlighting** — Visual emphasis on the current line
@@ -50,6 +55,7 @@ That being said -- it works. You can open files, edit them, save them, search th
 - **Splash screen** — Animated matrix rain startup with recent file access and keybind hints
 - **Recent files** — Tracks and surfaces your recently opened files on launch
 - **Custom Config** -- Generate default .toml config file with `:config` 
+- **Private by design** — no telemetry, no network calls; everything Void keeps about you lives owner-only in `$XDG_STATE_HOME/void/`, and files like `.env` or keys are never copied anywhere automatically (`sensitive_paths`)
 
 ![Editor Screenshot](assets/VOID11.png)
 
@@ -113,10 +119,14 @@ dd yy cc ... whole line         FILE FINDER (Ctrl+F)
 p / P ...... paste after/before h .......... go back a directory
 u .......... undo               r .......... refresh file finder
 Ctrl+R ..... redo              `.`.......... reveal hidden files
-/ .......... search             COMMAND MODE (:)
+/ ? ........ search (regex)     COMMAND MODE (:)
 n / N ...... next/prev match    :w  :q  :wq  :q!  :wa  :qa
-gt / gT .... next/prev tab      :e  :tabnew  :tabn  :tabp
-v V Ctrl+V . visual modes       :saveas  :messages  :config
+* # ........ word under cursor  :e  :e!  :tabnew  :tabn  :tabp
+f t ; , .... find char          :%s/a/b/g  :'<,'>s  :3,7d
+ciw da" yi( text objects        :recover  :reg  :checktime
+"ayy "+p ... registers          :saveas  :messages  :config
+gt / gT .... next/prev tab
+v V Ctrl+V . visual modes
 ```
 
 ## Project Structure
@@ -137,14 +147,20 @@ Void/
 │   │   ├── view.py      Cursor, selection and scroll of one window onto a document
 │   │   ├── fileio.py    Loading and atomic saving that keep line endings and encoding
 │   │   ├── textwidth.py Display width of tabs, wide and combining characters
-│   │   └── recent.py    Recently opened files
+│   │   ├── recent.py    Recently opened files
+│   │   ├── state.py     Private state directory (owner-only files), sensitive paths
+│   │   ├── clipboard.py System clipboard tools ("+ and "* registers), OSC 52
+│   │   ├── swap.py      Crash-recovery journal and :recover
+│   │   └── undofile.py  Undo history kept across sessions (opt-in)
 │   ├── edit/
-│   │   ├── motions.py   Motions (h j k l w b e 0 ^ $ G gg n N ...) as pure functions
-│   │   └── operators.py Operators (d y c > <) and put, on motion/line/visual regions
+│   │   ├── motions.py   Motions (h j k l w b e 0 ^ $ G gg f t % n N * ...) as pure functions
+│   │   ├── textobjects.py Text objects (iw aw is ip i" i( it ...), ported from Vim
+│   │   └── operators.py Operators (d y c > <), put and registers
 │   ├── modes/
 │   │   ├── editor.py    The Editor: tabs, modes, registers, counts, "." repeat, ex commands
 │   │   ├── keymap.py    Key sequences -> actions, one layer per mode
-│   │   └── search.py    Search / replace state
+│   │   ├── excmd.py     Ex command ranges (:3,7  :%  :'<,'>  :.+2)
+│   │   └── search.py    Regex search, :s, confirm-replace
 │   ├── ui/
 │   │   ├── display.py   Line drawing, gutter, status bar
 │   │   ├── syntax.py    Language detection and a stateful lexer (multi-line strings/comments)
@@ -172,7 +188,7 @@ A few long term goals include rewriting performance critical parts in a systems 
 
 This is just the beginning of a project I am already deeply fond of :p 
 
-v0.3.0-alpha.1: first part of the Nim rewrite and overhaul (see [`CHANGELOG.md`](CHANGELOG.md)).
+v0.3.0b1 (beta): Vim fundamentals, crash recovery, regex search and user keybinds are in; next is the Nim core (see [`CHANGELOG.md`](CHANGELOG.md)).
 
 ---
 

@@ -1,0 +1,558 @@
+# Phase 3: insert/append commands, C D s S X Y r J gJ ~, counted p, auto-indent
+# on o / O, Vim-correct normal-mode cursor. Expected results come from Vim 9.2
+# (tests/vim_oracle.py; 'autoindent', shiftwidth 4).
+
+[[case]]
+name = "a appends after the cursor char"
+before = "a|bc"
+keys = "aX<Esc>"
+after = "ab|Xc"
+
+[[case]]
+name = "a on empty line"
+before = "|"
+keys = "aX<Esc>"
+after = "|X"
+
+[[case]]
+name = "a at the last char"
+before = "ab|c"
+keys = "aX<Esc>"
+after = "abc|X"
+
+[[case]]
+name = "A appends at the end"
+before = "|abc"
+keys = "AX<Esc>"
+after = "abc|X"
+
+[[case]]
+name = "I inserts before first non-blank"
+before = "  ab|c"
+keys = "IX<Esc>"
+after = "  |Xabc"
+
+[[case]]
+name = "gI inserts in column 0"
+before = "  ab|c"
+keys = "gIX<Esc>"
+after = "|X  abc"
+
+[[case]]
+name = "dot repeats A"
+before = """
+|a
+b"""
+keys = "AX<Esc>j."
+after = """
+aX
+b|X"""
+
+[[case]]
+name = "undo of A restores the cursor"
+before = "|abc"
+keys = "AX<Esc>u"
+after = "ab|c"
+
+[[case]]
+name = "C changes to end of line"
+before = "ab|cd"
+keys = "CX<Esc>"
+after = "ab|X"
+
+[[case]]
+name = "D deletes to end of line"
+before = "ab|cd"
+keys = "D"
+after = "a|b"
+
+[[case]]
+name = "D then p puts the text back"
+before = "ab|cd"
+keys = "Dp"
+after = "abc|d"
+
+[[case]]
+name = "2D deletes into the next line"
+before = """
+ab|cd
+ef
+gh"""
+keys = "2D"
+after = """
+a|b
+gh"""
+
+[[case]]
+name = "D on empty line does nothing"
+before = """
+|
+ab"""
+keys = "D"
+after = """
+|
+ab"""
+
+[[case]]
+name = "s substitutes one char"
+before = "a|bc"
+keys = "sX<Esc>"
+after = "a|Xc"
+
+[[case]]
+name = "3s substitutes three chars"
+before = "|abcd"
+keys = "3sX<Esc>"
+after = "|Xd"
+
+[[case]]
+name = "S substitutes the line keeping indent"
+before = """
+    ab|c
+d"""
+keys = "SX<Esc>"
+after = """
+    |X
+d"""
+
+[[case]]
+name = "cc keeps indent"
+before = """
+    ab|c
+d"""
+keys = "ccX<Esc>"
+after = """
+    |X
+d"""
+
+[[case]]
+name = "S then esc leaves an empty line"
+before = """
+    ab|c
+d"""
+keys = "S<Esc>"
+after = """
+|
+d"""
+
+[[case]]
+name = "X deletes before the cursor"
+before = "ab|c"
+keys = "X"
+after = "a|c"
+
+[[case]]
+name = "2X deletes two before the cursor"
+before = "abc|d"
+keys = "2X"
+after = "a|d"
+
+[[case]]
+name = "X at column 0 does nothing"
+before = "|abc"
+keys = "X"
+after = "|abc"
+
+[[case]]
+name = "Y yanks the line"
+before = """
+|ab
+cd"""
+keys = "Yjp"
+after = """
+ab
+cd
+|ab"""
+
+[[case]]
+name = "2Y yanks two lines"
+before = """
+|ab
+cd
+ef"""
+keys = "2YGp"
+after = """
+ab
+cd
+ef
+|ab
+cd"""
+
+[[case]]
+name = "dot repeats D"
+before = """
+a|b
+cd"""
+keys = "Dj."
+after = """
+a
+|"""
+
+[[case]]
+name = "r replaces the char"
+before = "a|bc"
+keys = "rX"
+after = "a|Xc"
+
+[[case]]
+name = "3r replaces three chars"
+before = "|abcd"
+keys = "3rX"
+after = "XX|Xd"
+
+[[case]]
+name = "r with count too large does nothing"
+before = "a|bc"
+keys = "5rX"
+after = "a|bc"
+
+[[case]]
+name = "r escape cancels"
+before = "a|bc"
+keys = "r<Esc>"
+after = "a|bc"
+
+[[case]]
+name = "r enter splits the line"
+before = "ab| cd"
+keys = "r<CR>"
+after = """
+ab
+|cd"""
+
+[[case]]
+name = "dot repeats r"
+before = "|abc"
+keys = "rXl."
+after = "X|Xc"
+
+[[case]]
+name = "r is one undo step"
+before = "|abc"
+keys = "3rXu"
+after = "|abc"
+
+[[case]]
+name = "J joins with a space"
+before = """
+|ab
+cd"""
+keys = "J"
+after = "ab| cd"
+
+[[case]]
+name = "J removes leading indent"
+before = """
+|ab
+    cd"""
+keys = "J"
+after = "ab| cd"
+
+[[case]]
+name = "J after trailing space adds none"
+before = """
+|ab 
+cd"""
+keys = "J"
+after = "ab |cd"
+
+[[case]]
+name = "J with empty next line"
+before = """
+|ab
+
+cd"""
+keys = "J"
+after = """
+a|b
+cd"""
+
+[[case]]
+name = "J onto a closing paren adds no space"
+before = """
+|f(a
+)"""
+keys = "J"
+after = "f(a|)"
+
+[[case]]
+name = "3J joins three lines"
+before = """
+|a
+b
+c
+d"""
+keys = "3J"
+after = """
+a b| c
+d"""
+
+[[case]]
+name = "J on last line does nothing"
+before = """
+a
+|b"""
+keys = "J"
+after = """
+a
+|b"""
+
+[[case]]
+name = "gJ joins without spaces"
+before = """
+|ab
+  cd"""
+keys = "gJ"
+after = "ab|  cd"
+
+[[case]]
+name = "J then undo"
+before = """
+|ab
+cd"""
+keys = "Ju"
+after = """
+|ab
+cd"""
+
+[[case]]
+name = "dot repeats J"
+before = """
+|a
+b
+c"""
+keys = "J."
+after = "a b| c"
+
+[[case]]
+name = "tilde toggles case and moves"
+before = "|aBc"
+keys = "~"
+after = "A|Bc"
+
+[[case]]
+name = "3 tilde toggles three"
+before = "|aBcd"
+keys = "3~"
+after = "AbC|d"
+
+[[case]]
+name = "tilde at end stays"
+before = "ab|c"
+keys = "~"
+after = "ab|C"
+
+[[case]]
+name = "tilde on non-letters moves"
+before = "|1a"
+keys = "~"
+after = "1|a"
+
+[[case]]
+name = "3p puts three times"
+before = "|ab"
+keys = "yl3p"
+after = "aaa|ab"
+
+[[case]]
+name = "2p linewise"
+before = """
+|ab
+cd"""
+keys = "yy2p"
+after = """
+ab
+|ab
+ab
+cd"""
+
+[[case]]
+name = "2P linewise"
+before = """
+ab
+|cd"""
+keys = "yy2P"
+after = """
+ab
+|cd
+cd
+cd"""
+
+[[case]]
+name = "2p multiline charwise"
+before = """
+|ab
+cd"""
+keys = "vjy2p"
+after = """
+a|ab
+cab
+cb
+cd"""
+
+[[case]]
+name = "o keeps indent"
+before = "    |ab"
+keys = "oX<Esc>"
+after = """
+    ab
+    |X"""
+
+[[case]]
+name = "O keeps indent"
+before = "    |ab"
+keys = "OX<Esc>"
+after = """
+    |X
+    ab"""
+
+[[case]]
+name = "o then esc drops the unused indent"
+before = "    |ab"
+keys = "o<Esc>"
+after = """
+    ab
+|"""
+
+[[case]]
+name = "o then enter drops the unused indent"
+before = "    |ab"
+keys = "o<CR>X<Esc>"
+after = """
+    ab
+
+    |X"""
+
+[[case]]
+name = "dot repeats o with indent"
+before = "    |ab"
+keys = "oX<Esc>."
+after = """
+    ab
+    X
+    |X"""
+
+[[case]]
+name = "l stops on the last char"
+before = "a|bc"
+keys = "5l"
+after = "ab|c"
+
+[[case]]
+name = "l at the last char stays"
+before = "ab|c"
+keys = "l"
+after = "ab|c"
+
+[[case]]
+name = "esc after typing steps left"
+before = "|"
+keys = "iabc<Esc>"
+after = "ab|c"
+
+[[case]]
+name = "esc at column 0 stays"
+before = "|ab"
+keys = "i<Esc>"
+after = "|ab"
+
+[[case]]
+name = "dollar then j sticks to the end"
+before = """
+a|bc
+abcdef"""
+keys = "$j"
+after = """
+abc
+abcde|f"""
+
+[[case]]
+name = "dollar then j then k sticks to the end"
+before = """
+abc|def
+ab
+abcdefgh"""
+keys = "$jj"
+after = """
+abcdef
+ab
+abcdefg|h"""
+
+[[case]]
+name = "j keeps the remembered column"
+before = """
+abc|d
+a
+abcd"""
+keys = "jj"
+after = """
+abcd
+a
+abc|d"""
+
+[[case]]
+name = "dd lands on first non-blank"
+before = """
+|a
+  b"""
+keys = "dd"
+after = "  |b"
+
+[[case]]
+name = "x at end of line moves left"
+before = "ab|c"
+keys = "x"
+after = "a|b"
+
+[[case]]
+name = "dd on indented line undo"
+before = """
+  a|b
+c"""
+keys = "ddu"
+after = """
+  |ab
+c"""
+
+[[case]]
+name = "colon number goes to the line"
+before = """
+|a
+b
+  c"""
+keys = ":3<CR>"
+after = """
+a
+b
+  |c"""
+
+[[case]]
+name = "colon number past the end goes to the last line"
+before = """
+|a
+b"""
+keys = ":99<CR>"
+after = """
+a
+|b"""
+vim = "the oracle runs Vim in Ex mode, where :99 is E16; interactive Vim goes to the last line"
+
+[[case]]
+name = "colon dollar goes to the last line"
+before = """
+|a
+  b"""
+keys = ":$<CR>"
+after = """
+a
+  |b"""
+
+[[case]]
+name = "colon zero goes to the first line"
+before = """
+a
+|b"""
+keys = ":0<CR>"
+after = """
+|a
+b"""

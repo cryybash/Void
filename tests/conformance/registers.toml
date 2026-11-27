@@ -1,0 +1,381 @@
+# Phase 3: registers ("a-"z, "A-"Z append, "0, "1-"9, "-, "_, "/). Expected
+# results from Vim 9.2. The "+ / "* clipboard registers are tested in test_registers.py.
+
+[[case]]
+name = "named yank and put"
+before = """
+|one
+two"""
+keys = "\"ayyj\"ap"
+after = """
+one
+two
+|one"""
+
+[[case]]
+name = "named register survives other yanks"
+before = """
+|one
+two
+three"""
+keys = "\"ayyjyyj\"ap"
+after = """
+one
+two
+three
+|one"""
+
+[[case]]
+name = "append linewise to a named register"
+before = """
+|one
+two
+three"""
+keys = "\"ayyj\"Ayyj\"ap"
+after = """
+one
+two
+three
+|one
+two"""
+
+[[case]]
+name = "append charwise concatenates"
+before = "|foo bar baz"
+keys = "\"ayww\"Ayw$\"ap"
+after = "foo bar bazfoo bar| "
+
+[[case]]
+name = "append linewise to charwise becomes linewise"
+before = """
+|foo
+bar"""
+keys = "\"aywj\"Ayy\"ap"
+after = """
+foo
+bar
+|foo
+bar"""
+
+[[case]]
+name = "append charwise to linewise adds a line"
+before = """
+|foo
+bar"""
+keys = "\"ayyj\"Ayw\"ap"
+after = """
+foo
+bar
+|foo
+bar"""
+
+[[case]]
+name = "put from uppercase reads the register"
+before = """
+|foo
+bar"""
+keys = "\"ayyj\"Ap"
+after = """
+foo
+bar
+|foo"""
+
+[[case]]
+name = "put with count"
+before = "|ab"
+keys = "\"ayl3\"ap"
+after = "aaa|ab"
+
+[[case]]
+name = "named delete also fills unnamed"
+before = """
+|one
+two"""
+keys = "\"addp"
+after = """
+two
+|one"""
+
+[[case]]
+name = "named delete multi-line also goes to 1"
+before = """
+|one
+two
+three"""
+keys = "\"addyy\"1p"
+after = """
+two
+|one
+three"""
+
+[[case]]
+name = "yank goes to 0"
+before = """
+|one
+two
+three"""
+keys = "yyjdd\"0p"
+after = """
+one
+three
+|one"""
+
+[[case]]
+name = "delete goes to 1 and shifts"
+before = """
+|a
+b
+c
+d"""
+keys = "dddd\"1p\"2p"
+after = """
+c
+b
+|a
+d"""
+
+[[case]]
+name = "yank does not touch 1"
+before = """
+|a
+b
+c"""
+keys = "ddyy\"1p"
+after = """
+b
+|a
+c"""
+
+[[case]]
+name = "small delete goes to minus"
+before = """
+|foo bar
+x"""
+keys = "dwj\"-p"
+after = """
+bar
+xfoo| """
+
+[[case]]
+name = "small delete leaves 1 alone"
+before = """
+|aa
+bb cc"""
+keys = "ddwldw\"1p"
+after = """
+bb c
+|aa"""
+
+[[case]]
+name = "x goes to minus"
+before = "|abc"
+keys = "x$\"-p"
+after = "bc|a"
+
+[[case]]
+name = "multi-line char delete goes to 1"
+before = """
+a|bc
+def
+g"""
+keys = "dj\"1p"
+after = """
+g
+|abc
+def"""
+
+[[case]]
+name = "delete with percent goes to 1"
+before = "|(a) b"
+keys = "d%\"1p"
+after = " (a|)b"
+
+[[case]]
+name = "delete with n goes to 1"
+before = "|foo x foo"
+keys = "/foo<CR>ggdn\"1p"
+after = "ffoo x| oo"
+
+[[case]]
+name = "black hole keeps unnamed"
+before = """
+|one
+two
+three"""
+keys = "yyj\"_ddp"
+after = """
+one
+three
+|one"""
+
+[[case]]
+name = "black hole yank"
+before = """
+|one
+two"""
+keys = "yyj\"_yyp"
+after = """
+one
+two
+|one"""
+
+[[case]]
+name = "change goes to minus"
+before = "|foo bar"
+keys = "cwX<Esc>\"-p"
+after = "Xfo|o bar"
+
+[[case]]
+name = "cc goes to 1"
+before = """
+|foo
+bar"""
+keys = "ccX<Esc>j\"1p"
+after = """
+X
+bar
+|foo"""
+
+[[case]]
+name = "dot increments numbered register"
+before = """
+|a
+b
+c
+d"""
+keys = "dddddd\"1p.."
+after = """
+d
+c
+b
+|a"""
+
+[[case]]
+name = "u and dot walk numbered registers"
+before = """
+|a
+b
+c
+x"""
+keys = "dddddd\"1pu.u."
+after = """
+x
+|a"""
+
+[[case]]
+name = "visual yank into named"
+before = "|foo bar"
+keys = "vll\"ayw\"aP"
+after = "foo fo|obar"
+
+[[case]]
+name = "visual delete into named"
+before = "|foo bar"
+keys = "vl\"adw\"ap"
+after = "o bf|oar"
+
+[[case]]
+name = "register before count"
+before = """
+|a
+b
+c
+d"""
+keys = "\"a2yyG\"ap"
+after = """
+a
+b
+c
+d
+|a
+b"""
+
+[[case]]
+name = "count before register"
+before = """
+|a
+b
+c
+d"""
+keys = "2\"ayyG\"ap"
+after = """
+a
+b
+c
+d
+|a
+b"""
+
+[[case]]
+name = "dot repeats with the register"
+before = """
+|a
+b
+c"""
+keys = "\"addj.G\"ap"
+after = """
+b
+|c"""
+
+[[case]]
+name = "empty named register puts nothing"
+before = "|abc"
+keys = "\"qp"
+after = "|abc"
+
+[[case]]
+name = "search register"
+before = """
+foo |bar
+x"""
+keys = "/bar<CR>j\"/p"
+after = """
+foo bar
+xba|r"""
+
+[[case]]
+name = "escape after quote cancels"
+before = "|abc"
+keys = "\"<Esc>x"
+after = "|bc"
+
+[[case]]
+name = "dot after undo repeats the change, not the undo"
+before = "|a b c d"
+keys = "dwu.."
+after = "|c d"
+
+[[case]]
+name = "unnamed explicit"
+before = """
+|one
+two"""
+keys = "yyj\"\"p"
+after = """
+one
+two
+|one"""
+
+[[case]]
+name = "named register in visual put line"
+before = """
+|a
+b"""
+keys = "\"ayyj\"aP"
+after = """
+a
+|a
+b"""
+
+[[case]]
+name = "block yank into named"
+before = """
+|abc
+def
+ghi"""
+keys = "<C-v>jl\"ayG\"ap"
+after = """
+abc
+def
+g|abhi
+ de"""

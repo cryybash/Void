@@ -1,0 +1,684 @@
+# Phase 3: regex search (/ and ?), :s with ranges and flags, ex ranges.
+# Patterns are Python `re` syntax (D9) plus Vim's \< \> \c \C; cases whose
+# syntax means the same in Vim are checked against Vim, the rest are tagged.
+
+[[case]]
+name = "dot matches any char"
+before = """
+|x
+foo
+fxo"""
+keys = "/f.o<CR>"
+after = """
+x
+|foo
+fxo"""
+
+[[case]]
+name = "dot then n"
+before = """
+|x
+foo
+fxo"""
+keys = "/f.o<CR>n"
+after = """
+x
+foo
+|fxo"""
+
+[[case]]
+name = "star repeats"
+before = """
+|x
+ab
+aaab"""
+keys = "/a*b<CR>"
+after = """
+x
+|ab
+aaab"""
+
+[[case]]
+name = "caret anchors at line start"
+before = """
+|x foo
+foo x"""
+keys = "/^foo<CR>"
+after = """
+x foo
+|foo x"""
+
+[[case]]
+name = "dollar anchors at line end"
+before = """
+|foo x
+x foo
+foo"""
+keys = "/foo$<CR>"
+after = """
+foo x
+x |foo
+foo"""
+
+[[case]]
+name = "character class"
+before = """
+|xx
+bat
+cat"""
+keys = "/[c]at<CR>"
+after = """
+xx
+bat
+|cat"""
+
+[[case]]
+name = "digit class"
+before = """
+|abc
+x1y"""
+keys = "/\\d<CR>"
+after = """
+abc
+x|1y"""
+
+[[case]]
+name = "word boundaries"
+before = """
+|xfoox
+foo"""
+keys = "/\\<lt>foo\\><CR>"
+after = """
+xfoox
+|foo"""
+
+[[case]]
+name = "escaped dot is literal"
+before = """
+|a
+axb
+a.b"""
+keys = "/a\\.b<CR>"
+after = """
+a
+axb
+|a.b"""
+
+[[case]]
+name = "\\c ignores case"
+before = """
+|x
+FOO"""
+keys = "/\\cfoo<CR>"
+after = """
+x
+|FOO"""
+
+[[case]]
+name = "\\C matches case"
+before = """
+|x
+FOO
+foo"""
+keys = "/\\Cfoo<CR>"
+after = """
+x
+FOO
+|foo"""
+
+[[case]]
+name = "question mark searches backward"
+before = """
+foo
+foo
+|x"""
+keys = "?foo<CR>"
+after = """
+foo
+|foo
+x"""
+
+[[case]]
+name = "n after ? goes backward"
+before = """
+foo 1
+foo 2
+|x"""
+keys = "?foo<CR>n"
+after = """
+|foo 1
+foo 2
+x"""
+
+[[case]]
+name = "N after ? goes forward"
+before = """
+foo 1
+foo 2
+|x"""
+keys = "?foo<CR>nN"
+after = """
+foo 1
+|foo 2
+x"""
+
+[[case]]
+name = "? wraps to the end"
+before = """
+|x
+foo
+foo"""
+keys = "?foo<CR>"
+after = """
+x
+foo
+|foo"""
+
+[[case]]
+name = "slash alone repeats the last search"
+before = """
+|x
+foo
+foo"""
+keys = "/foo<CR>gg/<CR>"
+after = """
+x
+|foo
+foo"""
+
+[[case]]
+name = "? alone repeats the last search backward"
+before = """
+foo
+foo
+|x"""
+keys = "/foo<CR>G?<CR>"
+after = """
+foo
+|foo
+x"""
+
+[[case]]
+name = "escaped slash in pattern"
+before = """
+|x
+a/b"""
+keys = "/a\\/b<CR>"
+after = """
+x
+|a/b"""
+
+[[case]]
+name = "search as an operator target"
+before = """
+|x
+foo"""
+keys = "d/foo<CR>"
+after = "|foo"
+
+[[case]]
+name = "c with search, then dot"
+before = """
+|x y foo
+x y foo"""
+keys = "c/foo<CR>Z<Esc>j0."
+after = """
+Zfoo
+|Zfoo"""
+
+[[case]]
+name = "plus is one or more"
+before = """
+|x
+ab
+aab"""
+keys = "/a+b<CR>"
+after = """
+x
+|ab
+aab"""
+vim = "Python regex syntax (D9): Vim reads this pattern differently"
+
+[[case]]
+name = "alternation"
+before = """
+|x
+cat
+dog"""
+keys = "/dog|cat<CR>"
+after = """
+x
+|cat
+dog"""
+vim = "Python regex syntax (D9): Vim reads this pattern differently"
+
+[[case]]
+name = "group in pattern"
+before = """
+|x
+abab"""
+keys = "/(ab)+<CR>"
+after = """
+x
+|abab"""
+vim = "Python regex syntax (D9): Vim reads this pattern differently"
+
+[[case]]
+name = "escape cancels and restores the cursor"
+before = """
+fo|o
+foo"""
+keys = "/fo<Esc>"
+after = """
+fo|o
+foo"""
+
+[[case]]
+name = "backspace past the start cancels"
+before = """
+fo|o
+foo"""
+keys = "/f<BS><BS>"
+after = """
+fo|o
+foo"""
+
+[[case]]
+name = "invalid pattern keeps the cursor"
+before = """
+|x
+foo"""
+keys = "/fo(<CR>"
+after = """
+|x
+foo"""
+vim = "Python regex syntax (D9): Vim reads this pattern differently"
+
+[[case]]
+name = ":s replaces the first match on the line"
+before = """
+|aa aa
+aa"""
+keys = ":s/aa/b/<CR>"
+after = """
+|b aa
+aa"""
+
+[[case]]
+name = ":s with g replaces all on the line"
+before = """
+|aa aa
+aa"""
+keys = ":s/aa/b/g<CR>"
+after = """
+|b b
+aa"""
+
+[[case]]
+name = ":%s replaces in every line"
+before = """
+|aa
+xx
+aa aa"""
+keys = ":%s/aa/b/g<CR>"
+after = """
+b
+xx
+|b b"""
+
+[[case]]
+name = ":%s cursor goes to the last changed line"
+before = """
+|aa
+xx
+  aa
+xx"""
+keys = ":%s/aa/b/<CR>"
+after = """
+b
+xx
+  |b
+xx"""
+
+[[case]]
+name = ":N,Ms line range"
+before = """
+a
+|a
+a
+a"""
+keys = ":2,3s/a/b/<CR>"
+after = """
+a
+b
+|b
+a"""
+
+[[case]]
+name = ":.,$s from the cursor to the end"
+before = """
+a
+|a
+a"""
+keys = ":.,$s/a/b/<CR>"
+after = """
+a
+b
+|b"""
+
+[[case]]
+name = ":.,.+1s relative range"
+before = """
+|a
+a
+a"""
+keys = ":.,.+1s/a/b/<CR>"
+after = """
+b
+|b
+a"""
+
+[[case]]
+name = ":s with regex and group reference"
+before = "|foo123"
+keys = ":s/(\\d+)/<lt>\\1>/<CR>"
+after = "|foo<123>"
+vim = "Python regex syntax (D9): Vim reads this pattern differently"
+
+[[case]]
+name = ":s with \\0 for the whole match"
+before = "|abc"
+keys = ":s/b/[\\0]/<CR>"
+after = "|a[b]c"
+
+[[case]]
+name = ":s other delimiter"
+before = "|a/b"
+keys = ":s#/#-#<CR>"
+after = "|a-b"
+
+[[case]]
+name = ":s empty pattern uses the last search"
+before = "|x foo"
+keys = "/foo<CR>:s//bar/<CR>"
+after = "|x bar"
+
+[[case]]
+name = ":s with i ignores case"
+before = "|FOO"
+keys = ":s/foo/x/i<CR>"
+after = "|x"
+
+[[case]]
+name = ":s with I matches case"
+before = "|FOO foo"
+keys = ":s/foo/x/I<CR>"
+after = "|FOO x"
+
+[[case]]
+name = ":s not found leaves text"
+before = "|abc"
+keys = ":s/z/y/<CR>"
+after = "|abc"
+
+[[case]]
+name = ":s with e and no match"
+before = "|abc"
+keys = ":s/z/y/e<CR>"
+after = "|abc"
+
+[[case]]
+name = ":s then n searches the pattern"
+before = """
+|a x
+x"""
+keys = ":s/a/b/<CR>n"
+after = """
+|b x
+x"""
+
+[[case]]
+name = ":s with \\n splits the line"
+before = "|a,b"
+keys = ":s/,/\\n/<CR>"
+after = """
+a
+|b"""
+vim = "Vim's replacement uses \\r for a line break"
+
+[[case]]
+name = ":s undo in one step"
+before = """
+|a
+a"""
+keys = ":%s/a/b/<CR>u"
+after = """
+|a
+a"""
+
+[[case]]
+name = ":s repeat with bare :s"
+before = """
+|a a
+a a"""
+keys = ":s/a/b/<CR>j:s<CR>"
+after = """
+b a
+|b a"""
+
+[[case]]
+name = ":'<,'>s on a visual selection"
+before = """
+a
+|a
+a
+a"""
+keys = "Vj:s/a/b/<CR>"
+after = """
+a
+b
+|b
+a"""
+
+[[case]]
+name = ":'<,'>s from charwise visual"
+before = """
+a
+|a
+a"""
+keys = "vj:s/a/b/<CR>"
+after = """
+a
+b
+|b"""
+
+[[case]]
+name = ":s with c and y y q"
+before = "|a a a"
+keys = ":s/a/b/gc<CR>yyq"
+after = "b b |a"
+vim = "the oracle runs Vim in Ex mode, where :s///c prompts differently; checked in interactive Vim"
+
+[[case]]
+name = ":s with c and n y q"
+before = "|a a a"
+keys = ":s/a/b/gc<CR>nyq"
+after = "a b |a"
+vim = "the oracle runs Vim in Ex mode, where :s///c prompts differently; checked in interactive Vim"
+
+[[case]]
+name = ":s with c running out of matches"
+before = "a a |a"
+keys = ":s/a/b/gc<CR>yyy"
+after = "|b b b"
+vim = "the oracle runs Vim in Ex mode, where :s///c prompts differently; checked in interactive Vim"
+
+[[case]]
+name = ":%s with c, y then q"
+before = """
+|a
+a
+a"""
+keys = ":%s/a/b/c<CR>yq"
+after = """
+b
+|a
+a"""
+vim = "the oracle runs Vim in Ex mode, where :s///c prompts differently; checked in interactive Vim"
+
+[[case]]
+name = ":s with c and a"
+before = """
+|a
+a
+a"""
+keys = ":%s/a/b/c<CR>a"
+after = """
+b
+b
+|b"""
+
+[[case]]
+name = ":N goes to line N"
+before = """
+|a
+b
+  c"""
+keys = ":3<CR>"
+after = """
+a
+b
+  |c"""
+
+[[case]]
+name = ":N,M goes to line M"
+before = """
+|a
+b
+  c
+d"""
+keys = ":1,3<CR>"
+after = """
+a
+b
+  |c
+d"""
+
+[[case]]
+name = ":.+2 relative address"
+before = """
+|a
+b
+c
+d"""
+keys = ":.+2<CR>"
+after = """
+a
+b
+|c
+d"""
+
+[[case]]
+name = ":$-1"
+before = """
+|a
+b
+c
+d"""
+keys = ":$-1<CR>"
+after = """
+a
+b
+|c
+d"""
+
+[[case]]
+name = ":N,Md deletes lines"
+before = """
+a
+|b
+c
+  d"""
+keys = ":2,3d<CR>"
+after = """
+a
+  |d"""
+
+[[case]]
+name = ":d deletes the cursor line"
+before = """
+a
+|b
+c"""
+keys = ":d<CR>"
+after = """
+a
+|c"""
+
+[[case]]
+name = ":%d"
+before = """
+a
+|b"""
+keys = ":%d<CR>"
+after = "|"
+
+[[case]]
+name = ":N,My then p"
+before = """
+a
+b
+|c"""
+keys = ":1,2y<CR>p"
+after = """
+a
+b
+c
+|a
+b"""
+
+[[case]]
+name = ":N,Md x into a register"
+before = """
+a
+b
+|c"""
+keys = ":1d x<CR>\"xp"
+after = """
+b
+|a
+c"""
+
+[[case]]
+name = ":N,M> indents"
+before = """
+|a
+b
+c"""
+keys = ":1,2><CR>"
+after = """
+    a
+    |b
+c"""
+
+[[case]]
+name = ":N,M< dedents"
+before = """
+|    a
+    b"""
+keys = ":%<lt><CR>"
+after = """
+a
+|b"""
+
+[[case]]
+name = ":'<,'>d"
+before = """
+a
+|b
+c
+d"""
+keys = "Vj:d<CR>"
+after = """
+a
+|d"""

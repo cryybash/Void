@@ -21,6 +21,7 @@ operator code serves normal and visual mode.
 
 from dataclasses import dataclass
 
+from void.core.view import END_OF_LINE
 from void.edit.motions import INCLUSIVE, LINEWISE, first_non_blank
 
 CHAR, LINE, BLOCK = "char", "line", "block"
@@ -37,12 +38,30 @@ class Region:
         return range(self.start[0], self.end[0] + 1)
 
 
-def region_from_motion(doc, origin, target):
+def region_from_motion(doc, origin, target, op=None, adjust=True):
+    """The region an operator `op` covers from `origin` to a motion's target.
+
+    Vim's special cases for multi-line characterwise motions:
+    - `:h exclusive-linewise`: an exclusive motion ending in column 0 ends at
+      the end of the previous line instead, and becomes linewise when it
+      started at or before the first non-blank;
+    - `:h d` (delete only): with only blanks before the start and nothing but
+      blanks after the end, the delete becomes linewise (`2d$` from column 0).
+
+    `adjust=False` skips the first rule (Vim does for the tag objects `it`/`at`).
+    """
     a, b = sorted((origin, target.pos))
     if target.kind == LINEWISE:
         return Region(LINE, (a[0], 0), (b[0], 0))
     if target.kind == INCLUSIVE:
         b = (b[0], min(b[1] + 1, len(doc[b[0]])))
+    elif adjust and a[0] < b[0] and b[1] == 0:
+        if a[1] <= first_non_blank(doc[a[0]]):
+            return Region(LINE, (a[0], 0), (b[0] - 1, 0))
+        b = (b[0] - 1, len(doc[b[0] - 1]))
+    if (op == "delete" and a[0] < b[0] and not doc[a[0]][:a[1]].strip()
+            and not doc[b[0]][b[1]:].strip()):
+        return Region(LINE, (a[0], 0), (b[0], 0))
     return Region(CHAR, a, b)
 
 
@@ -56,23 +75,182 @@ def region_from_selection(doc, selection, cursor):
         return Region(LINE, (s_row, 0), (e_row, 0))
     if selection.mode == "block":
         return Region(BLOCK, (s_row, s_col), (e_row, e_col))
-    end = (e_row, min(e_col + 1, len(doc[e_row])))
+    if (cursor.col_hint == END_OF_LINE and (cursor.row, cursor.col) == (e_row, e_col)):
+        e_col = len(doc[e_row])          # after $ the selection takes the line break (Vim)
+    if e_col >= len(doc[e_row]) and e_row < doc.bottom:
+        end = (e_row + 1, 0)             # selection ends on the line break: include it
+    else:
+        end = (e_row, min(e_col + 1, len(doc[e_row])))
     return Region(CHAR, (s_row, s_col), end)
 
 
-class Registers:
-    """Yanked and deleted text. Only the unnamed register exists so far."""
+_LETTERS = "abcdefghijklmnopqrstuvwxyz"
+WRITABLE_REGISTERS = set(_LETTERS + _LETTERS.upper() + "0123456789" + '"-_+*')
+READONLY_REGISTERS = set("/%:.")
+REGISTER_NAMES = WRITABLE_REGISTERS | READONLY_REGISTERS
 
-    def __init__(self):
-        self.lines = []
-        self.kind = LINE
+
+def clipboard_text(lines, kind):
+    """Register contents as clipboard text: linewise text ends with a newline."""
+    text = "\n".join(lines)
+    return text + "\n" if kind == LINE else text
+
+
+def from_clipboard_text(text):
+    """Clipboard text as (lines, kind): a final newline makes it linewise (Vim)."""
+    if text.endswith("\n"):
+        return text[:-1].split("\n"), LINE
+    return text.split("\n"), CHAR
+
+
+class Registers:
+    """Vim's registers.
+
+    * `""` (unnamed) is whichever register was written last; `p` reads it.
+    * `"0` the last yank; `"1`-`"9` deletes that span lines (shifted down,
+      Vim), `"-` deletes within one line, `"a`-`"z` named (`"A`-`"Z` append),
+      `"_` black hole, `"/ "% ":` read-only (search, file name, ex command).
+    * `"+` / `"*`: the system clipboard / primary selection, through
+      `self.clipboard` (void.core.clipboard). The `clipboard` setting can also
+      copy plain yanks (`"yank"`) or every yank and delete (`"all"`) there;
+      never from a file whose `sync_allowed` the editor turned off (privacy:
+      sensitive paths).
+
+    The editor sets `target` (the `"x` typed before the command) and
+    `force_one` (delete by `%`, `n`, `*`...: Vim always uses `"1`) before each
+    command. Clipboard failures never interrupt an edit: they land in `error`.
+    """
+
+    def __init__(self, clipboard=None, settings=None):
+        self.regs = {}                  # name -> (lines, kind)
+        self.unnamed = "0"
+        self.target = None
+        self.force_one = False
+        self.sync_allowed = True
+        self.special = {}               # read-only name -> fn() -> str
+        self.clipboard = clipboard
+        self.settings = settings if settings is not None else {}
+        self.error = None
+        self._clip_last = {}            # selection -> text we last put there
+
+    # -- writing ---------------------------------------------------------------
 
     def set(self, lines, kind):
-        self.lines = list(lines)
-        self.kind = kind
+        """Store text the way a yank does (kept for callers outside operators)."""
+        self.store(lines, kind, "yank")
+
+    def store(self, lines, kind, op):
+        """Store yanked (`op="yank"`) or deleted text by Vim's rules."""
+        lines = list(lines)
+        name = self.target
+        if name == '"':
+            name = None
+        if name == "_":
+            return
+        appending = name is not None and name.isupper()
+        if name is not None:
+            self._write(name, lines, kind)
+        if op == "yank":
+            if name is None:
+                self.regs["0"] = (lines, kind)
+                self.unnamed = "0"
+        else:
+            if kind == LINE or len(lines) > 1 or self.force_one:
+                for n in range(9, 1, -1):
+                    prev = self.regs.get(str(n - 1))
+                    if prev is not None:
+                        self.regs[str(n)] = prev
+                self.regs["1"] = (lines, kind)
+                if not appending:
+                    self.unnamed = "1"
+            if name is None and kind != LINE and len(lines) == 1:
+                self.regs["-"] = (lines, kind)
+                self.unnamed = "-"
+        if name is None and self.sync_allowed:
+            mode = self.settings.get("clipboard", "off")
+            if mode == "all" or (mode == "yank" and op == "yank"):
+                self._copy("+", lines, kind)
+
+    def _write(self, name, lines, kind):
+        low = name.lower()
+        if name.isupper() and low in self.regs:
+            old_lines, old_kind = self.regs[low]
+            if kind == LINE:
+                lines, kind = old_lines + lines, LINE
+            elif old_kind == CHAR:
+                lines = old_lines[:-1] + [old_lines[-1] + lines[0]] + lines[1:]
+            else:
+                lines, kind = old_lines + lines, old_kind
+        self.regs[low] = (lines, kind)
+        self.unnamed = low
+        if low in "+*":
+            self._copy(low, lines, kind)
+
+    def _copy(self, selection, lines, kind):
+        self.regs[selection] = (lines, kind)
+        if self.clipboard is None:
+            return
+        text = clipboard_text(lines, kind)
+        try:
+            self.clipboard.copy(text, selection, osc52=self.settings.get("osc52", False))
+            self._clip_last[selection] = text
+        except Exception as e:          # ClipboardError, or anything a tool throws
+            self.error = f"Clipboard: {e}"
+
+    # -- reading -----------------------------------------------------------------
 
     def get(self):
-        return self.lines, self.kind
+        """(lines, kind) of the target register (the unnamed one by default)."""
+        name = self.target
+        if name in (None, '"'):
+            if self.settings.get("clipboard", "off") == "all":
+                pasted = self._paste("+", quiet=True)
+                if pasted is not None:
+                    return pasted
+            name = self.unnamed
+        name = name.lower()
+        if name in ("+", "*"):
+            pasted = self._paste(name)
+            if pasted is not None:
+                return pasted
+        if name in self.special:
+            text = self.special[name]() or ""
+            return (text.split("\n") if text else []), CHAR
+        if name == "_":
+            return [], CHAR
+        return self.regs.get(name, ([], CHAR))
+
+    def _paste(self, selection, quiet=False):
+        """The clipboard's contents, or None to use the register's own copy
+        (no tool, or the clipboard still holds what Void put there, which keeps
+        a block yank blockwise)."""
+        if self.clipboard is None:
+            return None
+        try:
+            text = self.clipboard.paste(selection)
+        except Exception as e:
+            if not quiet:
+                self.error = f"Clipboard: {e}"
+            return None
+        if text == self._clip_last.get(selection) and selection in self.regs:
+            return None
+        return from_clipboard_text(text)
+
+    def contents(self):
+        """(name, lines, kind) of every stored register, for :registers.
+        Never reads the system clipboard."""
+        order = '"0123456789-' + _LETTERS + "+*"
+        out = []
+        for name in order:
+            key = self.unnamed if name == '"' else name
+            if key in self.regs:
+                out.append((name, *self.regs[key]))
+        for name in "/%:":
+            fn = self.special.get(name)
+            text = fn() if fn else ""
+            if text:
+                out.append((name, text.split("\n"), CHAR))
+        return out
 
 
 # -- reading a region -------------------------------------------------------------
@@ -106,7 +284,7 @@ def _is_empty(region):
 def op_delete(doc, cursor, registers, region, visual=False):
     if _is_empty(region):
         return None
-    registers.set(*region_text(doc, region))
+    registers.store(*region_text(doc, region), "delete")
     if region.kind == LINE:
         first = region.start[0]
         doc.delete_lines(first, region.end[0])
@@ -129,7 +307,7 @@ def op_delete(doc, cursor, registers, region, visual=False):
 def op_yank(doc, cursor, registers, region, visual=False):
     if _is_empty(region):
         return None
-    registers.set(*region_text(doc, region))
+    registers.store(*region_text(doc, region), "yank")
     if region.kind == LINE:
         cursor.pos = (region.start[0], 0 if visual else cursor.col)
     else:
@@ -138,12 +316,15 @@ def op_yank(doc, cursor, registers, region, visual=False):
     return None
 
 
-def op_change(doc, cursor, registers, region, visual=False):
+def op_change(doc, cursor, registers, region, visual=False, keep_indent=False):
+    """c: delete the region and insert. Linewise (cc, S) keeps the first line's
+    indent when `keep_indent` (Vim with 'autoindent')."""
     if region.kind == LINE:
-        registers.set(*region_text(doc, region))
+        registers.store(*region_text(doc, region), "delete")
         first, last = region.start[0], region.end[0]
-        doc.replace((first, 0), (last, len(doc[last])), "")
-        cursor.pos = (first, 0)
+        indent = doc[first][:first_non_blank(doc[first])] if keep_indent else ""
+        doc.replace((first, 0), (last, len(doc[last])), indent)
+        cursor.pos = (first, len(indent))
         return "insert"
     op_delete(doc, cursor, registers, region, visual)
     cursor.pos = region.start
@@ -179,11 +360,19 @@ def make_indent_op(indent_str, direction):
 
 # -- put ---------------------------------------------------------------------------------
 
-def put(doc, cursor, registers, after):
-    """Paste the register the way it was yanked (vim's p / P). Returns True if it changed."""
+def put(doc, cursor, registers, after, count=1):
+    """Paste the register the way it was yanked (vim's p / P), `count` times.
+    Returns True if it changed."""
     lines, kind = registers.get()
     if not lines or (lines == [""] and kind != LINE):
         return False
+    if count > 1:
+        if kind == LINE:
+            lines = lines * count
+        elif kind == BLOCK:
+            lines = [piece * count for piece in lines]
+        else:
+            lines = ("\n".join(lines) * count).split("\n")   # text repeated back to back
 
     if kind == LINE:
         at = cursor.row + 1 if after else cursor.row
