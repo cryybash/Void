@@ -4,7 +4,7 @@ Every section below is committed (tagged up to `v0.3.0-beta.1`). The two
 "Unreleased" sections are P6 part 1 (2e03e64, pushed). The working Python v0.2.0 is preserved as tag
 `python-baseline-v0.2.0`, branch `python-legacy` and a wheel in `dist/baseline/`.
 
-## Unreleased — P6 started: the Nim front end + Arwen's panel with accept/reject (committed, not pushed)
+## Unreleased — P6 started: the Nim front end + Arwen's panel with accept/reject (2e03e64, pushed)
 
 Session 15 (2026-11-27). The Nim build is now a usable editor (`cd voidcore
 && nimble app` -> `voidcore/bin/void`), and Arwen runs inside it.

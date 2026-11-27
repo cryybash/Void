@@ -66,7 +66,7 @@ cd spike/rope && nim c -r --hints:off -d:LeafMax=16 -d:MaxKids=4 test_rope.nim  
 | P4 agent-eval harness | **built, tested against a fake server, never run** (`tools/agent_eval/`) |
 | P5 Nim core library `voidcore` | **done**, commit `61c3121` (pushed) |
 | Agent host (Arwen) | **committed** (session 15): `agent.nim` (protocol v2, review) + 25 tests |
-| P6 Nim front end + switch-over | **in progress**, part 1 committed (not pushed) (§2); gate G4 needs the owner's yes |
+| P6 Nim front end + switch-over | **in progress**, part 1 pushed (2e03e64) (§2); gate G4 needs the owner's yes |
 | P7 agent = Arwen in Void | **working end to end** (panel, review, voice keys); her side: `void_bridge.py` |
 | P8 IDE features + Python scripting, P9 unique features + benchmark | later |
 
@@ -396,7 +396,7 @@ all built in session 15 (see §2 and CHANGELOG.md):**
    `void_bridge.py`, `tests/test_void_bridge.py`, hooks in `tools.py` and
    `arwen.py`, plus the wake-word fix (a second `EARS = Ears(...)` dropped
    `on_command`). Committed there at the owner's request (only these files;
-   not pushed). Commit nothing else of theirs unasked.
+   pushed). Commit nothing else of theirs unasked.
 7. Owner (session 15): "she needs to talk in Void too", "her voice to talk
    toggle as well, saying 'gwen' should wake her": done via `agent/voice`
    (F9 / `:arwen voice|wake|mute`) calling her own /voice, /listen, F9 code;

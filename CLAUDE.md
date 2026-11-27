@@ -55,8 +55,8 @@ editors in a published benchmark.
 | P3 | Vim fundamentals (text objects, f/t, %, *, a/A/I, r, J…), clipboard, swap journal, external-change detection, regex search, user keybinds | done |
 | P4 | Nim spike (rope vs piece tree) + agent eval harness → gate G3 | done: spike + `spike/REPORT.md`, **G3 = yes**; eval harness built (`tools/agent_eval/`), not needed now that Arwen is the agent |
 | P5 | Nim core library `voidcore` with the same Document API; Nim conformance runner | **done**, `61c3121` pushed (2026-11-27): rope, changesets, Document, file I/O, widths, motions, text objects, search/replace, highlighter, fuzzy, diff, and the editor mode layer (keymap, operators, registers, Editor); 558/558 conformance cases through the Nim runner; every part differential-tested vs Python; all §2.4 targets hold |
-| P6 | Nim front end, themes, agent panel, switch-over → gate G4 | **in progress** (session 15, part 1 committed, not pushed): `voidcore/src/voidui/` + `src/voidapp.nim` → `bin/void` runs (files, tabs, drawing, themes, external changes, keybinds); next: journal, persistent undo, clipboard, Ctrl-T/Ctrl-F, splash/HUD, bench, packaging (HANDOFF.md §2.1) |
-| P7 | Arwen in Void | **working end to end** (committed, not pushed): PTY panel (Ctrl-A), accept/reject review (`buffer/propose`; ga gr gA gR ]h [h), voice keys (F9, `:arwen voice/wake`); her side `void_bridge.py` |
+| P6 | Nim front end, themes, agent panel, switch-over → gate G4 | **in progress** (session 15, part 1 pushed: 2e03e64): `voidcore/src/voidui/` + `src/voidapp.nim` → `bin/void` runs (files, tabs, drawing, themes, external changes, keybinds); next: journal, persistent undo, clipboard, Ctrl-T/Ctrl-F, splash/HUD, bench, packaging (HANDOFF.md §2.1) |
+| P7 | Arwen in Void | **working end to end** (pushed): PTY panel (Ctrl-A), accept/reject review (`buffer/propose`; ga gr gA gR ]h [h), voice keys (F9, `:arwen voice/wake`); her side `void_bridge.py` |
 | P8 | IDE features + Python scripting layer (nimpy / JSON-RPC plugins) | |
 | P9 | Unique features the owner picks; then benchmark vs Vim/Neovim/Helix/Kakoune/Micro/nano/Emacs/dte/kibi | |
 
