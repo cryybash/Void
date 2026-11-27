@@ -1,0 +1,83 @@
+# Undo / redo and what counts as one undo step.
+
+[[case]]
+name = "u restores single x"
+before = "|a"
+keys = "xu"
+after = "|a"
+modified = false
+
+[[case]]
+name = "u undoes only the last change"
+before = "|abc"
+keys = "xxu"
+after = "|bc"
+modified = true
+
+[[case]]
+name = "u twice undoes both"
+before = "|abc"
+keys = "xxuu"
+after = "|abc"
+modified = false
+
+[[case]]
+name = "C-r after two undos redoes one"
+before = "|abc"
+keys = "xxuu<C-r>"
+after = "|bc"
+modified = true
+
+[[case]]
+name = "u after visual delete restores selection start"
+before = "a|bcd"
+keys = "vldu"
+after = "ab|cd"
+modified = false
+
+[[case]]
+name = "u after o plus typing removes the whole line"
+before = "|a"
+keys = "ob<Esc>u"
+after = "|a"
+modified = false
+
+[[case]]
+name = "u after dw"
+before = "|foo bar"
+keys = "dwu"
+after = "|foo bar"
+modified = false
+
+[[case]]
+name = "u after linewise put"
+before = "|a"
+keys = "yypu"
+after = "|a"
+modified = false
+
+[[case]]
+name = "redo after undoing an insert session puts cursor at its start"
+before = "|a"
+keys = "iX<Esc>u<C-r>"
+after = "X|a"
+
+[[case]]
+name = "confirm-replace session is one undo step"
+before = "|ab ab ab"
+keys = "/ab/X/gc<CR>yyyu"
+after = "|ab ab ab"
+modified = false
+
+[[case]]
+name = "leaving confirm-replace early keeps later edits separate"
+before = "|ab ab"
+keys = "/ab/X/gc<CR>y<Esc>xu"
+after = "X |ab"
+modified = true
+
+[[case]]
+name = "confirm-replace n then y"
+before = "|ab ab"
+keys = "/ab/X/gc<CR>ny"
+after = "ab |X"

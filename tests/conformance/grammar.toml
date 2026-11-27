@@ -1,0 +1,293 @@
+# Phase 2 grammar: counts, operator + any motion, "." repeat.
+
+[[case]]
+name = "count repeats j"
+before = """
+|a
+b
+c
+d
+e"""
+keys = "3j"
+after = """
+a
+b
+c
+|d
+e"""
+
+[[case]]
+name = "count repeats w"
+before = "|a b c d"
+keys = "2w"
+after = "a b |c d"
+
+[[case]]
+name = "count on x deletes several chars"
+before = "|abcdef"
+keys = "3x"
+after = "|def"
+
+[[case]]
+name = "count before dd"
+before = """
+|a
+b
+c"""
+keys = "2dd"
+after = "|c"
+
+[[case]]
+name = "count between d and d"
+before = """
+|a
+b
+c"""
+keys = "d2d"
+after = "|c"
+
+[[case]]
+name = "operator and motion counts multiply"
+before = "|a b c d e f"
+keys = "2d2w"
+after = "|e f"
+
+[[case]]
+name = "d with j deletes two lines"
+before = """
+|a
+b
+c"""
+keys = "dj"
+after = "|c"
+
+[[case]]
+name = "d with k deletes upward"
+before = """
+a
+|b
+c"""
+keys = "dk"
+after = "|c"
+
+[[case]]
+name = "yw then P"
+before = "|foo bar"
+keys = "ywP"
+after = "foo| foo bar"
+
+[[case]]
+name = "yj then p at the end"
+before = """
+|a
+b
+c"""
+keys = "yjGp"
+after = """
+a
+b
+c
+|a
+b"""
+
+[[case]]
+name = "cw keeps the space after the word"
+before = "|foo bar"
+keys = "cwX<Esc>"
+after = "X| bar"
+
+[[case]]
+name = "c dollar changes to end of line"
+before = "a|bc"
+keys = "c$X<Esc>"
+after = "aX|"
+
+[[case]]
+name = "e goes to end of word"
+before = "|foo bar"
+keys = "e"
+after = "fo|o bar"
+
+[[case]]
+name = "e from end of word goes to next end"
+before = "fo|o bar"
+keys = "e"
+after = "foo ba|r"
+
+[[case]]
+name = "de deletes to end of word inclusive"
+before = "|foo bar"
+keys = "de"
+after = "| bar"
+
+[[case]]
+name = ">> indents the line"
+before = """
+|a
+b"""
+keys = ">>"
+after = """
+    |a
+b"""
+
+[[case]]
+name = "count >> indents several lines"
+before = """
+|a
+b
+c"""
+keys = "2>>"
+after = """
+    |a
+    b
+c"""
+
+[[case]]
+name = "<< dedents"
+before = "    |a"
+keys = "<lt><lt>"
+after = "|a"
+
+[[case]]
+name = "d with counted G is linewise to that line"
+before = """
+|a
+b
+c
+d"""
+keys = "d2G"
+after = """
+|c
+d"""
+
+[[case]]
+name = "counted G goes to line"
+before = """
+|a
+b
+c
+d"""
+keys = "3G"
+after = """
+a
+b
+|c
+d"""
+
+[[case]]
+name = "dot repeats x"
+before = "|abcd"
+keys = "x."
+after = "|cd"
+
+[[case]]
+name = "dot repeats dd"
+before = """
+|a
+b
+c"""
+keys = "dd."
+after = "|c"
+
+[[case]]
+name = "count on dot replaces the count"
+before = "|a b c d"
+keys = "dw2."
+after = "|d"
+
+[[case]]
+name = "dot repeats an insert"
+before = "|ab"
+keys = "iX<Esc>."
+after = "XX|ab"
+
+[[case]]
+name = "dot repeats o with its text"
+before = "|a"
+keys = "ob<Esc>."
+after = """
+a
+b
+b|"""
+
+[[case]]
+name = "dot repeats cw"
+before = "|foo bar"
+keys = "cwX<Esc>w."
+after = "X X|"
+
+[[case]]
+name = "dot with no previous change does nothing"
+before = "|ab"
+keys = "."
+after = "|ab"
+
+[[case]]
+name = "motions do not replace the last change"
+before = """
+|ab
+cd"""
+keys = "xj."
+after = """
+b
+|d"""
+
+[[case]]
+name = "undo after dot undoes only the repeat"
+before = "|abc"
+keys = "x.u"
+after = "|bc"
+
+[[case]]
+name = "counted undo"
+before = "|abc"
+keys = "xxx2u"
+after = "|bc"
+
+[[case]]
+name = "d with n deletes to next match"
+before = "|foo bar foo"
+keys = "/foo<CR>0dn"
+after = "|foo"
+
+[[case]]
+name = "visual with counted motion"
+before = "|a b c d"
+keys = "v2wd"
+after = "| d"
+
+[[case]]
+name = "d3l deletes three chars"
+before = "|abcd"
+keys = "d3l"
+after = "|d"
+
+[[case]]
+name = "Esc cancels a pending operator"
+before = "|ab"
+keys = "d<Esc>x"
+after = "|b"
+
+[[case]]
+name = "counted d dollar deletes into next lines"
+before = """
+|ab
+cd
+ef"""
+keys = "2d$"
+after = """
+|
+ef"""
+
+[[case]]
+name = "visual line with counted j"
+before = """
+|a
+b
+c
+d
+e"""
+keys = "V2jd"
+after = """
+|d
+e"""

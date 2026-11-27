@@ -1,0 +1,452 @@
+# Editing operators, insert mode, undo/redo.
+#
+# After a linewise delete (dd, dG, dgg, Vd) the cursor goes to the first
+# non-blank of the line it lands on, and after any operator the cursor is
+# moved back onto the last character if it was left past it, as in Vim
+# (both changed in Phase 2).
+#
+# Note on current behaviour: <Esc> from insert mode does not step the cursor
+# left the way Vim does. Cases below record that as-is; changing it is a
+# deliberate behaviour change for Phase 3, which will update these cases.
+
+[[case]]
+name = "x deletes char under cursor"
+before = "a|bc"
+keys = "x"
+after = "a|c"
+modified = true
+
+[[case]]
+name = "x at end of line moves cursor back"
+before = "ab|c"
+keys = "x"
+after = "a|b"
+
+[[case]]
+name = "dd deletes line"
+before = """
+abc
+d|ef
+ghi"""
+keys = "dd"
+after = """
+abc
+|ghi"""
+
+[[case]]
+name = "dd on last line moves up"
+before = """
+abc
+d|ef"""
+keys = "dd"
+after = """
+|abc"""
+
+[[case]]
+name = "dd on only line leaves empty line"
+before = "a|bc"
+keys = "dd"
+after = "|"
+
+[[case]]
+name = "dw deletes word and trailing space"
+before = "foo |bar baz"
+keys = "dw"
+after = "foo |baz"
+
+[[case]]
+name = "d$ deletes to end of line"
+before = "foo |bar"
+keys = "d$"
+after = "foo| "
+
+[[case]]
+name = "d0 deletes to start of line"
+before = "foo |bar"
+keys = "d0"
+after = "|bar"
+
+[[case]]
+name = "dG deletes to end of buffer"
+before = """
+abc
+d|ef
+ghi"""
+keys = "dG"
+after = """
+|abc"""
+
+[[case]]
+name = "dgg deletes to start of buffer"
+before = """
+abc
+d|ef
+ghi"""
+keys = "dgg"
+after = """
+|ghi"""
+
+[[case]]
+name = "yy p pastes line below"
+before = """
+a|bc
+def"""
+keys = "yyp"
+after = """
+abc
+|abc
+def"""
+
+[[case]]
+name = "yy P pastes line above"
+before = """
+abc
+d|ef"""
+keys = "yyP"
+after = """
+abc
+|def
+def"""
+
+[[case]]
+name = "dd p moves a line down"
+before = """
+a|bc
+def"""
+keys = "ddp"
+after = """
+def
+|abc"""
+
+[[case]]
+name = "i inserts text before cursor"
+before = "a|bc"
+keys = "iXY"
+after = "aXY|bc"
+mode = "insert"
+modified = true
+
+[[case]]
+name = "o opens line below"
+before = """
+a|bc
+def"""
+keys = "oxy"
+after = """
+abc
+xy|
+def"""
+mode = "insert"
+
+[[case]]
+name = "O opens line above"
+before = """
+abc
+d|ef"""
+keys = "Oxy"
+after = """
+abc
+xy|
+def"""
+mode = "insert"
+
+[[case]]
+name = "enter splits line"
+before = "ab|cd"
+keys = "i<CR>"
+after = """
+ab
+|cd"""
+mode = "insert"
+
+[[case]]
+name = "enter after colon auto-indents"
+before = "if x:|"
+keys = "i<CR>"
+after = """
+if x:
+    |"""
+mode = "insert"
+
+[[case]]
+name = "enter keeps current indentation"
+before = "    foo|"
+keys = "i<CR>"
+after = """
+    foo
+    |"""
+mode = "insert"
+
+[[case]]
+name = "backspace deletes previous char"
+before = "abc|"
+keys = "i<BS>"
+after = "ab|"
+mode = "insert"
+
+[[case]]
+name = "backspace at line start joins lines"
+before = """
+abc
+|def"""
+keys = "i<BS>"
+after = "abc|def"
+mode = "insert"
+
+[[case]]
+name = "backspace in leading indent removes one indent level"
+before = "        |x"
+keys = "i<BS>"
+after = "    |x"
+mode = "insert"
+
+[[case]]
+name = "auto-pair inserts closing bracket"
+before = "|"
+keys = "i("
+after = "(|)"
+mode = "insert"
+
+[[case]]
+name = "esc returns to normal mode"
+before = "|abc"
+keys = "ix<Esc>"
+after = "x|abc"
+mode = "normal"
+
+[[case]]
+name = "undo reverts an insert session"
+before = "|abc"
+keys = "ixyz<Esc>u"
+after = "|abc"
+
+[[case]]
+name = "redo reapplies an undone insert"
+before = "|abc"
+keys = "ixyz<Esc>u<C-r>"
+after = "xyz|abc"
+
+[[case]]
+name = "undo reverts dd"
+before = """
+abc
+d|ef"""
+keys = "ddu"
+after = """
+abc
+d|ef"""
+
+# ---------------------------------------------------------------
+# Regression cases for the Part A fixes (Phase 1)
+# ---------------------------------------------------------------
+
+[[case]]
+name = "x on empty line keeps redo history"
+before = "|"
+keys = "ia<Esc>ux<C-r>"
+after = "a|"
+
+[[case]]
+name = "p with empty clipboard keeps redo history"
+before = "|"
+keys = "ia<Esc>up<C-r>"
+after = "a|"
+
+[[case]]
+name = "undo back to saved state is not modified"
+before = "|abc"
+keys = "ix<Esc>u"
+after = "|abc"
+modified = false
+
+[[case]]
+name = "auto-pair skips over existing closing char"
+before = "|"
+keys = "i()"
+after = "()|"
+mode = "insert"
+
+[[case]]
+name = "apostrophe inside a word is not paired"
+before = "|"
+keys = "idon't"
+after = "don't|"
+mode = "insert"
+
+[[case]]
+name = "backspace in empty pair deletes both"
+before = "|"
+keys = "i(<BS>"
+after = "|"
+mode = "insert"
+
+[[case]]
+name = "Home key in insert mode is not inserted as text"
+before = "ab|c"
+keys = "i<Home>x"
+after = "x|abc"
+mode = "insert"
+
+[[case]]
+name = "resize event in insert mode is not inserted as text"
+before = "ab|c"
+keys = "i<Resize>"
+after = "ab|c"
+mode = "insert"
+
+[[case]]
+name = "charwise visual yank pastes charwise"
+before = "|abc"
+keys = "vly$p"
+after = "abca|b"
+
+[[case]]
+name = "x p swaps characters"
+before = "|abc"
+keys = "xp"
+after = "b|ac"
+
+[[case]]
+name = "dw P puts the word back"
+before = "|foo bar"
+keys = "dwP"
+after = "foo| bar"
+
+[[case]]
+name = "d dollar p"
+before = "a|bc"
+keys = "d$p"
+after = "ab|c"
+
+[[case]]
+name = "yy then p on another line"
+before = """
+|a
+b"""
+keys = "yyjp"
+after = """
+a
+b
+|a"""
+
+[[case]]
+name = "dG p into emptied buffer"
+before = """
+|a
+b"""
+keys = "dGp"
+after = """
+
+|a
+b"""
+
+[[case]]
+name = "charwise p on empty line"
+before = """
+|ab
+"""
+keys = "xjp"
+after = """
+b
+|a"""
+
+[[case]]
+name = "Del in insert mode deletes forward"
+before = "a|bc"
+keys = "i<Del><Esc>"
+after = "a|c"
+
+[[case]]
+name = "Del at end of line joins next"
+before = """
+ab|
+cd"""
+keys = "i<Del><Esc>"
+after = "ab|cd"
+
+[[case]]
+name = "Right arrow in insert mode"
+before = "|abc"
+keys = "i<Right>X<Esc>"
+after = "aX|bc"
+
+[[case]]
+name = "End in insert mode goes past last char"
+before = "|abc"
+keys = "i<End>X<Esc>"
+after = "abcX|"
+
+[[case]]
+name = "auto-pair double quote on empty line"
+before = "|"
+keys = 'i"<Esc>'
+after = '"|"'
+
+[[case]]
+name = "auto-pair paren not before a word"
+before = "|x"
+keys = "i(<Esc>"
+after = "(|x"
+
+[[case]]
+name = "Tab key inserts a tab"
+before = "|a"
+keys = "i<Tab><Esc>"
+after = "\t|a"
+
+[[case]]
+name = "enter at column 0 inserts blank line above"
+before = "|abc"
+keys = "i<CR><Esc>"
+after = """
+
+|abc"""
+
+[[case]]
+name = "backspace over line break then type"
+before = """
+a
+|b"""
+keys = "i<BS>X<Esc>"
+after = "aX|b"
+
+[[case]]
+name = "Del in normal mode deletes char"
+before = "a|bc"
+keys = "<Del>"
+after = "a|c"
+
+[[case]]
+name = "unknown key does nothing"
+before = "a|b"
+keys = "Z"
+after = "a|b"
+modified = false
+
+[[case]]
+name = "d then invalid key cancels operator"
+before = "a|b"
+keys = "dzx"
+after = "|a"
+
+[[case]]
+name = "y then invalid key cancels operator"
+before = "a|bc"
+keys = "yzx"
+after = "a|c"
+
+[[case]]
+name = "dw on last word stays on its line"
+before = """
+foo |bar
+baz"""
+keys = "dw"
+after = """
+foo| 
+baz"""
+
+[[case]]
+name = "dw on whitespace deletes the whitespace"
+before = "foo|   bar"
+keys = "dw"
+after = "foo|bar"

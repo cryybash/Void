@@ -1,0 +1,92 @@
+# Search and replace through the / prompt.
+
+[[case]]
+name = "search jumps to next match"
+before = """
+|abc
+xx foo
+foo"""
+keys = "/foo<CR>"
+after = """
+abc
+xx |foo
+foo"""
+
+[[case]]
+name = "n goes to the following match"
+before = """
+|abc
+xx foo
+foo"""
+keys = "/foo<CR>n"
+after = """
+abc
+xx foo
+|foo"""
+
+[[case]]
+name = "N goes back"
+before = """
+|abc
+xx foo
+foo"""
+keys = "/foo<CR>nN"
+after = """
+abc
+xx |foo
+foo"""
+
+[[case]]
+name = "search wraps around"
+before = """
+foo
+|abc"""
+keys = "/foo<CR>"
+after = """
+|foo
+abc"""
+
+[[case]]
+name = "replace all with /g"
+before = "|a foo b foo"
+keys = "/foo/X/g<CR>"
+after = "|a X b X"
+modified = true
+
+[[case]]
+name = "replace with confirm, accept all"
+before = "|foo foo"
+keys = "/foo/X/gc<CR>a"
+after = "|X X"
+
+[[case]]
+name = "replace with confirm, y then q"
+before = "|foo foo"
+keys = "/foo/X/gc<CR>yq"
+after = "X |foo"
+
+[[case]]
+name = "escape in search prompt cancels"
+before = "|abc foo"
+keys = "/foo<Esc>"
+after = "|abc foo"
+
+# Regression cases for the Part A.8 fixes (Phase 1)
+
+[[case]]
+name = "replace all with overlapping pattern"
+before = "|aaa"
+keys = "/aa/X/g<CR>"
+after = "|Xa"
+
+[[case]]
+name = "confirm-replace when replacement contains the query"
+before = "|ab ab"
+keys = "/ab/abab/gc<CR>yyy"
+after = "abab |abab"
+
+[[case]]
+name = "confirm-replace y twice replaces matches in order"
+before = "|a1 a2 a3"
+keys = "/a/X/gc<CR>yy"
+after = "X1 X2 |a3"

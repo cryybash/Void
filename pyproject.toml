@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "void-editor"
-version = "0.2.0"
+version = "0.3.0a1"
 description = "A terminal-native editor that refuses to pick a side"
 readme = "README.md"
 license = "Apache-2.0"
@@ -22,17 +22,33 @@ classifiers = [
 ]
 
 [project.scripts]
-void = "void:main_entry"
+void = "void.app:main_entry"
 
 [project.urls]
 Repository = "https://github.com/cryybash/Void"
 
-[tool.setuptools]
-py-modules = ["void"]
+[project.optional-dependencies]
+dev = ["pytest>=8", "hypothesis>=6", "coverage>=7"]
 
 [tool.setuptools.packages.find]
-include = ["config*", "core*", "features*", "modes*", "ui*"]
+include = ["void*"]
 
 [tool.setuptools.package-data]
-config = ["keybinds.md"]
+"void.config" = ["keybinds.md"]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+
+[tool.coverage.run]
+source = ["void"]
+omit = ["void/ui/splash.py"]
+
+[tool.coverage.report]
+skip_empty = true
+show_missing = false

@@ -1,0 +1,203 @@
+# Visual mode: charwise (v), linewise (V) and blockwise (<C-v>).
+#
+# After an operator the cursor is clamped onto the last character, as in Vim.
+
+[[case]]
+name = "v l d deletes inclusive selection"
+before = "a|bcd"
+keys = "vld"
+after = "a|d"
+modified = true
+
+[[case]]
+name = "v across lines deletes and joins"
+before = """
+ab|c
+def
+gh"""
+keys = "vjd"
+after = """
+a|b
+gh"""
+
+[[case]]
+name = "v selecting backwards includes the anchor"
+before = "abc|d"
+keys = "vhhd"
+after = "|a"
+
+[[case]]
+name = "v y then p pastes charwise after cursor"
+before = "|abc"
+keys = "vlyp"
+after = "aa|bbc"
+
+[[case]]
+name = "v c replaces selection"
+before = "a|bcd"
+keys = "vlcX<Esc>"
+after = "aX|d"
+mode = "normal"
+
+[[case]]
+name = "v Esc leaves text and cursor alone"
+before = "a|bc"
+keys = "vl<Esc>"
+after = "ab|c"
+modified = false
+
+[[case]]
+name = "v w is inclusive of the target char"
+before = "|foo bar baz"
+keys = "vwd"
+after = "|ar baz"
+
+[[case]]
+name = "v dollar d deletes to end of line"
+before = "a|bcd"
+keys = "v$d"
+after = "|a"
+
+[[case]]
+name = "v x deletes like d"
+before = "a|bc"
+keys = "vx"
+after = "a|c"
+
+[[case]]
+name = "v > indents and puts cursor on first non-blank"
+before = "|abc"
+keys = "v>"
+after = "    |abc"
+
+[[case]]
+name = "V d deletes the line"
+before = """
+a
+|b
+c"""
+keys = "Vd"
+after = """
+a
+|c"""
+
+[[case]]
+name = "V j d deletes two lines"
+before = """
+a
+|b
+c
+d"""
+keys = "Vjd"
+after = """
+a
+|d"""
+
+[[case]]
+name = "V k d deletes upward selection"
+before = """
+a
+b
+|c
+d"""
+keys = "Vkd"
+after = """
+a
+|d"""
+
+[[case]]
+name = "V d of every line leaves one empty line"
+before = """
+|a
+b"""
+keys = "Vjd"
+after = "|"
+
+[[case]]
+name = "V y P duplicates line above"
+before = """
+a
+|b"""
+keys = "VyP"
+after = """
+a
+|b
+b"""
+
+[[case]]
+name = "V G d deletes to end"
+before = """
+a
+|b
+c"""
+keys = "VGd"
+after = "|a"
+
+[[case]]
+name = "V gg d deletes to top"
+before = """
+a
+b
+|c"""
+keys = "Vggd"
+after = "|"
+
+[[case]]
+name = "V > indents every line, cursor to top first non-blank"
+before = """
+|a
+b"""
+keys = "Vj>"
+after = """
+    |a
+    b"""
+
+[[case]]
+name = "V < dedents every line, cursor to top"
+before = """
+    |a
+  b"""
+keys = "Vj<"
+after = """
+|a
+b"""
+
+[[case]]
+name = "v then V switches to linewise"
+before = """
+a|bc
+d"""
+keys = "vVd"
+after = "|d"
+
+[[case]]
+name = "block d deletes a rectangle"
+before = """
+a|bcd
+efgh
+ijkl"""
+keys = "<C-v>jld"
+after = """
+a|d
+eh
+ijkl"""
+
+[[case]]
+name = "block y p pastes a column after cursor"
+before = """
+|ab
+cd"""
+keys = "<C-v>jyp"
+after = """
+a|ab
+ccd"""
+
+[[case]]
+name = "block y at end of line p"
+before = """
+|ab
+cd"""
+keys = "<C-v>jy$p"
+after = """
+ab|a
+cdc"""

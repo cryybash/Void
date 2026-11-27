@@ -1,0 +1,193 @@
+# Normal-mode motions. Format documented in void/headless.py.
+
+[[case]]
+name = "h moves left"
+before = "ab|c"
+keys = "h"
+after = "a|bc"
+
+[[case]]
+name = "h stops at column 0"
+before = "|abc"
+keys = "hh"
+after = "|abc"
+
+[[case]]
+name = "l moves right"
+before = "|abc"
+keys = "l"
+after = "a|bc"
+
+[[case]]
+name = "j moves down"
+before = """
+a|bc
+def"""
+keys = "j"
+after = """
+abc
+d|ef"""
+
+[[case]]
+name = "k moves up"
+before = """
+abc
+d|ef"""
+keys = "k"
+after = """
+a|bc
+def"""
+
+[[case]]
+name = "j clamps column to shorter line"
+before = """
+abc|def
+xy"""
+keys = "j"
+after = """
+abcdef
+xy|"""
+
+[[case]]
+name = "j then k restores remembered column"
+before = """
+abc|def
+xy
+uvwxyz"""
+keys = "jj"
+after = """
+abcdef
+xy
+uvw|xyz"""
+
+[[case]]
+name = "w jumps to next word"
+before = "|foo bar baz"
+keys = "w"
+after = "foo |bar baz"
+
+[[case]]
+name = "w stops at punctuation run"
+before = "|foo.bar"
+keys = "w"
+after = "foo|.bar"
+
+[[case]]
+name = "w wraps to next line first non-space"
+before = """
+fo|o
+  bar"""
+keys = "w"
+after = """
+foo
+  |bar"""
+
+[[case]]
+name = "b jumps to previous word start"
+before = "foo bar b|az"
+keys = "b"
+after = "foo bar |baz"
+
+[[case]]
+name = "b twice"
+before = "foo bar b|az"
+keys = "bb"
+after = "foo |bar baz"
+
+[[case]]
+name = "0 goes to column 0"
+before = "  ab|c"
+keys = "0"
+after = "|  abc"
+
+[[case]]
+name = "caret goes to first non-blank"
+before = "  ab|c"
+keys = "^"
+after = "  |abc"
+
+[[case]]
+name = "dollar goes to last char"
+before = "|abc"
+keys = "$"
+after = "ab|c"
+
+[[case]]
+name = "gg goes to top"
+before = """
+abc
+def
+g|hi"""
+keys = "gg"
+after = """
+|abc
+def
+ghi"""
+
+[[case]]
+name = "G goes to last line"
+before = """
+|abc
+def
+ghi"""
+keys = "G"
+after = """
+abc
+def
+|ghi"""
+
+[[case]]
+name = "arrow keys move in normal mode"
+before = """
+|abc
+def"""
+keys = "<Down><Right>"
+after = """
+abc
+d|ef"""
+
+[[case]]
+name = "C-d moves half a page"
+before = """
+|1
+2
+3
+4
+5
+6"""
+keys = "<C-d>"
+after = """
+1
+2
+3
+4
+5
+|6"""
+
+[[case]]
+name = "End in normal mode goes to last char"
+before = "|abc"
+keys = "<End>"
+after = "ab|c"
+
+[[case]]
+name = "b at line start goes to last word of previous line"
+before = """
+abc
+|def"""
+keys = "b"
+after = """
+|abc
+def"""
+
+[[case]]
+name = "w at last word of buffer stays"
+before = "foo ba|r"
+keys = "w"
+after = "foo ba|r"
+
+[[case]]
+name = "gt with one tab does nothing"
+before = "a|b"
+keys = "gt"
+after = "a|b"

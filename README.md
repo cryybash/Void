@@ -89,66 +89,76 @@ void myfile.py     # Open specific file type/extension
 
 ## Keybinds
 
-A full keybind reference is available in [`keybinds.md`](keybinds.md).
+A full keybind reference is available in [`keybinds.md`](void/config/keybinds.md).
+What changed since v0.2.0 (bug fixes, the new architecture, new keys) is in [`CHANGELOG.md`](CHANGELOG.md).
 
 **Quick overview:**
 
 ```
 NORMAL                          INSERT
 h j k l .... move cursor        Esc ........ back to Normal
-w b ........ word jump          Enter ...... new line (auto-indent)
+w b e ...... word jump          Enter ...... new line (auto-indent)
 0 $ ^ ...... line start/end     Backspace .. delete behind
-gg / G ..... file top/bottom    ([{"' ...... auto-pair
+gg / G ..... file top/bottom    ([{"" ...... auto-pair
 Ctrl+D/U ... half-page scroll
-
-i .......... enter Insert       VISUAL (v / V / Ctrl+V)
-o / O ...... open line below/   h j k l .... extend selection
-             above              d / x ...... delete selection
-dd ......... delete line        y .......... yank selection
-dw d$ d0 ... delete motion      c .......... change selection
-yy ......... yank line          > / < ...... indent / dedent
-p / P ...... paste after/before
-u .......... undo               TERMINAL (Ctrl+T)
-Ctrl+R ..... redo               Esc ........ back to editor
-v .......... visual (char)      Enter ...... run command
-V .......... visual (line)      Up/Down .... command history
-Ctrl+V ..... visual (block)
-/ .......... search             FILE FINDER (Ctrl+F)
-n / N ...... next/prev match    j/k ........ navigate
-gt / gT .... next/prev tab      Enter ...... open / navigate
-                                h .......... go back a directory
-                                r .......... refresh file finder
-                               `.` ........ show hidden files (dots)
-COMMAND MODE (:)
-:w  :q  :wq  :q!  :e <file>  
-:tabnew <file>  :saveas <file> 
-:config (open/generate config.toml) 
-
+                                TERMINAL (Ctrl+T)
+i .......... enter Insert       Esc ........ back to editor
+o / O ...... open line below/   Enter ...... run command
+             above              Up/Down .... command history
+x .......... delete char        Ctrl+N/P ... scroll output
+d y c > < .. operator + motion
+dd yy cc ... whole line         FILE FINDER (Ctrl+F)
+3j 2dw ..... counts             j/k ........ navigate
+. .......... repeat last change Enter ...... open / navigate
+p / P ...... paste after/before h .......... go back a directory
+u .......... undo               r .......... refresh file finder
+Ctrl+R ..... redo              `.`.......... reveal hidden files
+/ .......... search             COMMAND MODE (:)
+n / N ...... next/prev match    :w  :q  :wq  :q!  :wa  :qa
+gt / gT .... next/prev tab      :e  :tabnew  :tabn  :tabp
+v V Ctrl+V . visual modes       :saveas  :messages  :config
 ```
 
 ## Project Structure
 
 ```
 Void/
-├── void.py              Entry point, main loop, screen drawing, event dispatch
-├── config/
-│   └── keys.py          Named constants (keycodes, defaults, config values)
-├── core/
-│   ├── buffer.py        Text buffer (line storage, insert, delete)
-│   ├── editing.py       Undo/redo system, auto-indent and snapshot management
-│   └── tab.py           Tab + TabManager (per-tab buffer/cursor/undo)
-├── modes/
-│   ├── keybinds.py      Key dispatch, EditorState, command mode, tab/file helpers
-│   ├── vim_motions.py   Normal mode vim motions (hjkl, w, b, d, y, etc.)
-│   ├── visual.py        Visual mode state + operations (delete, yank, change, indent)
-│   └── search.py        Search/Replace state + prompt
-├── ui/
-│   ├── display.py       Syntax highlighting, tokenizer, line drawing, safe_addstr
-│   ├── splash.py        Animated splash screen and recent file tracking
-│   └── aesthetics.py    Floating HUD widget (mode label, clock, time-elapsed and filetype)
-├── features/
-│   ├── terminal.py      Inline terminal panel (subprocess, history, draw)
-│   └── file_finder.py   File browser panel
+├── void/
+│   ├── app.py           Entry point: curses setup, layout, drawing, main loop
+│   ├── __main__.py      `python -m void` (and `--headless-test` for conformance files)
+│   ├── headless.py      Run keys against the editor without a terminal (tests, bench)
+│   ├── config/
+│   │   ├── keys.py      Named constants (keycodes, defaults, config values)
+│   │   ├── settings.py  TOML config loading and defaults
+│   │   ├── colors.py    Colour pair constants
+│   │   └── keybinds.md  Keybind reference
+│   ├── core/
+│   │   ├── document.py  Text, path, file format; edits as changesets; undo tree; anchors
+│   │   ├── view.py      Cursor, selection and scroll of one window onto a document
+│   │   ├── fileio.py    Loading and atomic saving that keep line endings and encoding
+│   │   ├── textwidth.py Display width of tabs, wide and combining characters
+│   │   └── recent.py    Recently opened files
+│   ├── edit/
+│   │   ├── motions.py   Motions (h j k l w b e 0 ^ $ G gg n N ...) as pure functions
+│   │   └── operators.py Operators (d y c > <) and put, on motion/line/visual regions
+│   ├── modes/
+│   │   ├── editor.py    The Editor: tabs, modes, registers, counts, "." repeat, ex commands
+│   │   ├── keymap.py    Key sequences -> actions, one layer per mode
+│   │   └── search.py    Search / replace state
+│   ├── ui/
+│   │   ├── display.py   Line drawing, gutter, status bar
+│   │   ├── syntax.py    Language detection and a stateful lexer (multi-line strings/comments)
+│   │   ├── screen.py    Curses screen and an in-memory screen for tests
+│   │   ├── eventloop.py Sleeps until input, command output, a timer or a wake-up
+│   │   ├── input.py     Key reading, bracketed paste
+│   │   ├── messages.py  Status-line messages and :messages history
+│   │   ├── splash.py    Animated splash screen
+│   │   └── aesthetics.py Floating HUD widget (mode label, clock, time-elapsed and filetype)
+│   └── features/
+│       ├── terminal.py  Inline terminal panel (subprocess, history, draw)
+│       └── file_finder.py File browser panel
+├── tests/               pytest suite and conformance cases
+├── bench/               Benchmark scripts
 └── assets/
     └── ...              Logo images and demo GIF
 ```
@@ -162,7 +172,7 @@ A few long term goals include rewriting performance critical parts in a systems 
 
 This is just the beginning of a project I am already deeply fond of :p 
 
-v0.2.0 
+v0.3.0-alpha.1: first part of the Nim rewrite and overhaul (see [`CHANGELOG.md`](CHANGELOG.md)).
 
 ---
 
@@ -172,4 +182,4 @@ v0.2.0
 
 ## License
 
-Void is licensed under the [Apache License v2.0](LICENSE).
+Void is licensed under the [Apache License v2.0](LICENSE.txt).
