@@ -8,7 +8,9 @@ P5 wrap-up: **P5 is done**; session 14, 2026-11-27: P5 committed + pushed
 accept/reject review and voice keys works end to end, protocol v2, Arwen's
 side wired in her repo with the owner's OK; committed at the owner's request
 in both repos (Void: "P6 (part 1)", the commit after 61c3121; Arwen:
-`35795bb feat(void)`, after a59cd4a); nothing pushed**).
+`35795bb feat(void)`, after a59cd4a); **both pushed** at the owner's
+request (2026-11-27; Arwen's push also published her 34 earlier local
+commits to her private repo)**).
 **Read this file top to bottom, then `CLAUDE.md`, then start at §2.** History
 is in `CHANGELOG.md`; the P4 numbers and reasoning are in `spike/REPORT.md`.
 
@@ -33,8 +35,8 @@ is in `CHANGELOG.md`; the P4 numbers and reasoning are in `spike/REPORT.md`.
   `docs/agent-protocol.md`). Her edits are hunks the user accepts/rejects.
   **Her repo (`~/crybash/agents`)**: the owner approved small additive edits
   (session 15): `void_bridge.py`, hooks in `tools.py`/`arwen.py`, a new test
-  file, one bug fix (the wake word); committed there at the owner's request
-  (not pushed). Ask before any further change to her files or commits there.
+  file, one bug fix (the wake word); committed and pushed there at the
+  owner's request. Ask before any further change to her files or commits there.
 - **P6 is in progress** (§2): `voidcore/src/voidui/` + `src/voidapp.nim`,
   binary `voidcore/bin/void` (`nimble app`).
 - The P4 commit (`22ce1e9`) is pushed to `origin/main` (owner asked, 2026-11-26).
@@ -77,8 +79,8 @@ regressions; the plan pins 2.2.x).
 
 ## 2. NOW: P6, the Nim front end (session 15 status)
 
-**Resume here.** Everything below is committed locally (session 15, owner
-asked) but **not pushed**; push only when asked. New work: commit only when asked.
+**Resume here.** Everything below is committed and pushed (session 15, owner
+asked); push only when asked. New work: commit only when asked.
 
 ### 2.0 What exists
 - `voidcore/src/voidapp.nim` -> `voidcore/bin/void` (`cd voidcore && nimble app`):
@@ -459,7 +461,7 @@ all built in session 15 (see §2 and CHANGELOG.md):**
 - D4 settled by the owner: review (accept/reject) is required; `review =
   false` exists as an option. D10 settled: `:w` writes the buffer without
   pending hunks;
-- pushing: P6 part 1 (Void) and the bridge commit (Arwen) are local only;
+- (pushing done for session 15: Void 2e03e64, Arwen 35795bb);
 - unique-feature picks (rec. #1, #2, #3, #13, #16 in the plan);
 - whether to keep `uv.lock` committed;
 

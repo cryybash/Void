@@ -23,8 +23,7 @@ editors in a published benchmark.
   exception: the crash journal is on by default, like Vim). Clipboard/OSC 52,
   shell, agent and plugins never send buffer text anywhere unasked. Test it.
 - **Never commit or push unless asked.** Tag `v0.3.0-beta.1` (pkg `0.3.0b1`, P3) is pushed;
-  P4 `22ce1e9` and P5 `61c3121` are pushed too (2026-11-27); P6 part 1 is
-  committed locally, not pushed. 1.0 at G4.
+  P4 `22ce1e9`, P5 `61c3121` and P6 part 1 `2e03e64` are pushed (2026-11-27). 1.0 at G4.
 - **The agent is Arwen** (`~/crybash/agents`, the owner's own local coding
   agent; Ollama on this PC with the Qwen3.6-35B-A3B heretic MoE). One Arwen,
   two front doors: Void runs her real REPL in a PTY panel and adds the editor
@@ -193,11 +192,11 @@ find-all 2× Vim, regex find-all 3.3× Vim.
 1. P6 continues (HANDOFF.md §2.1): crash journal + persistent undo in Nim,
    clipboard, Ctrl-T terminal (reuse pty+vt), Ctrl-F finder, splash/HUD,
    bench, packaging. G4 needs their yes.
-2. Sessions 14–15 are committed locally in both repos, **not pushed**:
-   push only when asked; commit new work only when asked.
+2. Sessions 14–15 are committed and pushed in both repos; commit or push
+   new work only when asked.
 
 ## Open decisions for the owner
-G4 (later); when to push (Void P6 part 1, Arwen's bridge commit); unique-feature
+G4 (later); unique-feature
 picks (rec. #1, #2, #3, #13, #16 in the plan). Settled 2026-11-27: review
 (accept/reject) for Arwen's edits (D4), `:w` writes without pending hunks (D10).
 Decided 2026-11-26: swap journal on by default; D9 = Python `re` syntax; Nim

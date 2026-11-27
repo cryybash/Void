@@ -1,7 +1,7 @@
 # Changelog
 
 Every section below is committed (tagged up to `v0.3.0-beta.1`). The two
-"Unreleased" sections are committed locally (P6 part 1), not pushed. The working Python v0.2.0 is preserved as tag
+"Unreleased" sections are P6 part 1 (2e03e64, pushed). The working Python v0.2.0 is preserved as tag
 `python-baseline-v0.2.0`, branch `python-legacy` and a wheel in `dist/baseline/`.
 
 ## Unreleased — P6 started: the Nim front end + Arwen's panel with accept/reject (committed, not pushed)
