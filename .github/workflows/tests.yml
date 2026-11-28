@@ -12,7 +12,7 @@ jobs:
       matrix:
         python-version: ["3.11", "3.14"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v5
       - name: Create environment
         run: |
@@ -33,7 +33,7 @@ jobs:
       run:
         working-directory: voidcore
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Nim ${{ env.NIM_VERSION }}
         working-directory: ${{ runner.temp }}
         run: |
