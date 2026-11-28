@@ -13,7 +13,7 @@ jobs:
         python-version: ["3.11", "3.14"]
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
       - name: Create environment
         run: |
           uv venv --python ${{ matrix.python-version }} .venv
@@ -46,7 +46,7 @@ jobs:
         run: nimble test
       - name: Tests under ASan + UBSan (debug build)
         run: nimble sanitize
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
       - name: Differential tests (Nim Document, file I/O, widths, motions, search, syntax, editor vs Python; fuzzy, diff vs oracles) + the Nim front end in a pty
         working-directory: ${{ github.workspace }}
         env:
