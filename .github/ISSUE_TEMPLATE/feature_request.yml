@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest an idea for Void
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How you would like it to work (keys, commands, settings)
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other editors that do this, workarounds you use
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Privacy impact
+      description: Would it store user text, start a process or touch the network? (Void is local-first; such features are opt-in.)

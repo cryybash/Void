@@ -1,8 +1,147 @@
 # Changelog
 
-Every section below is committed (tagged up to `v0.3.0-beta.1`). The two
-"Unreleased" sections are P6 part 1 (2e03e64, pushed). The working Python v0.2.0 is preserved as tag
+Every section below is committed (tagged up to `v0.3.0-beta.1`). The
+"Unreleased" sections are P6 (part 1 2e03e64; part 2 and the session-17
+audit fixes and documentation after it). The working Python v0.2.0 is preserved as tag
 `python-baseline-v0.2.0`, branch `python-legacy` and a wheel in `dist/baseline/`.
+
+## Unreleased — Code audit fixes, documentation, repository hygiene
+
+Session 17 (2026-11-27). A code review of P6 part 2 found nine problems;
+all are fixed, each with a test.
+
+- **Idle CPU with a pager open** (Nim): with the HUD on, `:messages` or
+  `:reg` left open spun the loop at 100 % CPU (the HUD timer was never
+  moved on while the HUD wasn't drawn). The timer is now cleared whenever
+  the HUD isn't drawn.
+- **Clipboard tool that never answers** (Nim): a paste (or a big copy)
+  from a tool that hung on its pipes froze Void until the tool exited; the
+  tool is now killed at the timeout before Void waits for it.
+- **Review keys typed by accident**: when her review locked the screen
+  while you were typing into Arwen's panel or the shell, the next letters
+  (`R`eally..., `A`...) could reject or accept her changes unseen. Keys
+  typed in that burst now only show the help; after a short pause they are
+  review keys again.
+- **Crash journal lost earlier edits after a failed write** (both builds):
+  after one write error (say, a full disk) the next edit started a fresh
+  journal claiming to start from the file on disk, so `:recover` replayed
+  only the later edits. After a failed write the journal now restarts as a
+  snapshot of the whole buffer.
+- **`<C-a>` in the shell pane**: it always toggled Arwen's panel, so bash
+  and zsh never got start-of-line. A focused shell now gets every key but
+  `<C-t>`.
+- **Review after scrolling**: scrolling past the hunk under review made
+  `Y`/`r` act on the first hunk in the file. The review now remembers the
+  hunk it showed (and highlights that one) until you decide or skip.
+- **A closed proposal is not a rejection**: closing the file (or quitting)
+  before deciding told Arwen "ask why they rejected it". It now gets its
+  own note (`AfterCloseNote`): nothing was applied, nobody rejected it, ask
+  whether they still want it (`docs/agent-protocol.md`).
+- **A second crash overwrote the first one's leftovers** (both builds): an
+  unrecovered `.recover` journal is now kept beside the new one
+  (`<hash>.recover-<time>.jsonl`) and its path is shown.
+- **Typing into a hidden shell**: when the window got too short to show the
+  shell pane, keys still went to it unseen. The editor now takes the keys
+  back.
+
+Documentation, written to be complete: `docs/README.md` (index),
+`docs/getting-started.md`, `docs/keys.md` (every key, mouse action and ex
+command, cheat sheet), `docs/tips.md` (workflows, troubleshooting, FAQ),
+`docs/configuration.md` (every setting, `[colors]`, `[agent]`),
+`docs/arwen.md`, `docs/privacy.md`, `docs/architecture.md`. New
+`CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` (Contributor
+Covenant 2.1), issue and pull-request templates, Dependabot for the CI
+actions, `.editorconfig`. The README covers both builds and links the
+docs. `LICENSE.txt` is now the plain Apache 2.0 text (so GitHub detects
+it) and the copyright line moved to `NOTICE`, which `nimble dist` and the
+PKGBUILD now ship. `:config` (Nim) points new config files at
+`docs/configuration.md`.
+
+## Unreleased — P6 part 2: journal, undo file, clipboard, terminal, finder, HUD, splash, packaging
+
+Session 16 (2026-11-27). The Nim build now has everything the Python build
+has (checklist: `docs/g4-parity.md`); G4 still needs the owner's yes.
+
+- **`void` on the command line** runs the Nim build: `~/.local/bin/void` is
+  a symlink to `voidcore/bin/void` (each `nimble app` updates it);
+  `~/.local/bin/void-py` runs the Python editor. The old `uv tool` install
+  (0.2.0) was broken (stale entry point) and was removed.
+- **Crash journal** (`voidui/journal.nim`, port of `void/core/swap.py`): on
+  by default, one 0600 file per edited file in `$XDG_STATE_HOME/void/swap/`
+  (0700), named by sha256 of the path, deleted on save, tab close and normal
+  exit, never for sensitive paths, compacted past `swap_max_mb`, leftovers
+  of dead Voids deleted after `swap_max_age_days`; a file open in another
+  running Void is not journaled. `:recover` replays it as one undo step,
+  `:discard` deletes it. **Same format and names as Python**: either build
+  recovers the other's journals (tested both ways). New
+  `voidcore/sha256.nim` (checked against hashlib) for the names.
+- **Persistent undo** (`voidui/undofile.nim`, opt-in, D8): written on `:w`,
+  capped, dropped when the file changed outside Void, branches and
+  substitute blocks kept; the histories also load across the builds.
+  `Document.restoreHistory` (new) validates the tree before using it.
+- **Clipboard** (`voidui/clipboard.nim`): `"+`/`"*` through
+  wl-copy/xclip/xsel/pbcopy, looked up at first use, no shell, text on
+  stdin, 2 s timeout; OSC 52 copy only with `osc52 = true`. Fixed while
+  testing: the tool's stdin pipe leaked into the child, so every copy waited
+  for the timeout.
+- **Ctrl-T terminal** (`voidui/termpane.nim`): your `$SHELL` in a real PTY
+  under the text (same VT as Arwen's panel), no agent socket, output only in
+  memory. Ctrl-T shows/focuses/hides it; `:term`, `:term hide`, `:term stop`.
+- **Ctrl-F finder** (`voidui/finder.nim`): the Python folder browser (j/k,
+  Enter, h, `.`, r) plus `/` = fuzzy search of every file below (fzf-style
+  scores from `fuzzy.nim`, vendored/VCS folders skipped, 100k-file cap).
+- **Mouse**: a click places the cursor in the text; the wheel scrolls the
+  text (the cursor follows only when it would leave the screen), Arwen's
+  panel, the terminal and the finder.
+- **HUD** (mode · file type · clock · time on this tab, top right) and the
+  **splash** (logo, keybinds, recent files 1-9, q, Ctrl-F, `:`; other keys
+  go straight to the editor). The HUD wakes the loop only when its text
+  changes: idle CPU stays ~0 (pty test). The splash's letter-rain animation
+  is not ported.
+- **`[colors]`** table: `role = "#fg"`, `"#fg on #bg"`, `"on #bg"`, plus
+  `bold italic underline undercurl dim reverse strike`, `default`. (It is
+  `[colors]`, not `[theme.colors]`: `theme` is already a string key.) The
+  Python build accepts the table and ignores it.
+- **Review mode locks the screen** (owner's request): when Arwen proposes
+  changes, as soon as the editor is idle (never mid-typing) only the review
+  keys and the buttons on the review bar (row 0) work; other keys show the
+  help, other clicks do nothing; the wheel and PageUp/PageDown scroll to
+  read. New keys: `A` accept all, `Y` accept, `r` reject, `R` reject all,
+  `S` skip, `Q` close the review rejecting the rest. **ga gr gA gR ]h [h
+  are gone** (`:accept[!]`, `:reject[!]`, `:hunks` stay as ex commands).
+- **After a rejection Arwen asks why** instead of writing code again: the
+  `buffer/propose` reply carries `note` (protocol doc updated) whenever
+  anything was rejected, stale or closed, and her bridge
+  (`~/crybash/agents/void_bridge.py`, owner-approved edit, uncommitted)
+  puts it in her tool result; its own fallback text says the same, and the
+  old "or try a different approach" is gone. Her tests 152 -> 153, bench
+  `--verify` OK.
+- **Bench**: `bench/editors.py` times Void (Nim), Void (Python), Vim,
+  Neovim and nano end to end in a pty (start-up, 100 MB open + RSS,
+  keystroke latency, jump to end, replace all).
+- **Packaging**: `nimble dist` (static, stripped binary + tarball),
+  `packaging/arch/PKGBUILD` (`void-editor-bin`). `voidcore.nimble` license
+  corrected to Apache-2.0 (it said MIT; the project is Apache-2.0).
+- Journal speed: a whole-file `:s` bigger than `swap_max_mb` now goes
+  straight to a (streamed) snapshot instead of logging the block and then
+  compacting: replace-all on 1M lines 472 -> 303 ms end to end (no journal:
+  178 ms).
+- Bench (`bench/results/2026-11-27-editors.md`, pty 120x40, stock configs):
+
+  | | Void (Nim) | Void (Python) | Vim 9.2 | Neovim 0.12 | nano 9.3 |
+  |---|---|---|---|---|---|
+  | start-up, small file | 7.5 ms | 42.9 ms | 32.5 ms | 137 ms | 7.6 ms |
+  | open 100 MB | 106 ms | 232 ms | 106 ms | 217 ms | 288 ms |
+  | peak RSS, 100 MB | 126 MB | 321 MB | 147 MB | 138 MB | 251 MB |
+  | keystroke, median / p95 | 0.5 / 0.7 ms | 1.0 / 1.3 ms | 0.4 / 0.6 ms | 1.0 / 1.3 ms | 0.2 / 0.4 ms |
+  | jump to end, 1M lines | 0.9 ms | 1.9 ms | 0.7 ms | 1.5 ms | 0.9 ms |
+  | replace all, 1M lines | 303 ms | 435 ms | 328 ms | 1.05 s | 319 ms |
+
+- Tests: Nim `t_journal` (37), `t_clipboard` (10), `t_panes` (10), `t_ui`
+  (+7, the review tests rewritten for the lock) -> 296 Nim tests per node size + 558 conformance, ASan/UBSan clean;
+  pytest 1110 -> 1155 (`test_voidcore_journal.py` 42 cross-build; pty tests
+  for a real SIGKILL + recover, Ctrl-T, Ctrl-F, idle CPU on the splash and
+  with the HUD).
 
 ## Unreleased — P6 started: the Nim front end + Arwen's panel with accept/reject (2e03e64, pushed)
 

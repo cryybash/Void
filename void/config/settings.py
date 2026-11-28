@@ -70,8 +70,9 @@ DEFAULTS = {
     # from the [keys.normal] / [keys.visual] / [keys.insert] tables
     "keys": {},
     # Read by the Nim build only (same config file): its colour theme and the
-    # [agent] table for Arwen's panel. Accepted here so they aren't reported.
+    # [colors] and [agent] tables. Accepted here so they aren't reported.
     "theme": "void",
+    "colors": {},
     "agent": {},
 }
 

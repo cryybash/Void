@@ -13,12 +13,14 @@
 ## edits arrive as hunks the user accepts or rejects in the editor.
 ##
 ## Keys: Ctrl-A shows the panel / moves the focus between the editor and her.
-## In the editor: ga / gr accept / reject the hunk at the cursor, gA / gR all
-## of them, ]h / [h jump between hunks, F9 push-to-talk. Ex: :arwen [text],
+## F9 in the editor = push-to-talk. When she proposes changes the screen is
+## locked in review mode until each is decided (the app routes keys and
+## clicks to `reviewKey`): A accept all, Y accept this one, r reject this one,
+## R reject all, S skip to the next, Q quit (rejects the rest). Ex: :arwen [text],
 ## :arwen hide|show|restart|stop|ptt|voice|wake|mute, :accept[!], :reject[!],
 ## :hunks.
 
-import std/[json, options, os, posix, strutils, tables]
+import std/[json, options, os, posix, sequtils, strutils, tables]
 import ../voidcore/[agent, editor, textwidth]
 import ./term, ./vt, ./pty, ./config, ./files, ./theme, ./draw
 
@@ -29,6 +31,7 @@ type
     ed: Editor
     files: Files
     visible*, focused*: bool
+    shown*: (Proposal, int)   ## the hunk the review last showed (Y/r act on it)
     child: Child
     running*: bool
     vt*: Vt
@@ -235,8 +238,12 @@ proc decor*(p: AgentPanel, d: Document): Decor =
   ## Hunks waiting in `d`: old lines struck through, new lines below them.
   if p.host == nil: return
   let ed = p.ed
-  let (cur, curIdx) = if ed.tabs.len > 0 and ed.doc == d: p.host.hunkAt(d, ed.cursor.row)
+  var (cur, curIdx) = if ed.tabs.len > 0 and ed.doc == d: p.host.hunkAt(d, ed.cursor.row)
                       else: (nil, -1)
+  let (sp, si) = p.shown            # in review: highlight what Y/r act on
+  if sp != nil and sp in p.host.proposals and si in 0 ..< sp.hunks.len and
+      sp.hunks[si].status == hsPending:
+    (cur, curIdx) = (sp, si)
   for pr in p.host.proposalsFor(d):
     for i, k in pr.hunks:
       if k.status != hsPending: continue
@@ -254,7 +261,7 @@ proc decor*(p: AgentPanel, d: Document): Decor =
       result.before.mgetOrPut(at, @[]).add lines
 
 proc hunkKey*(p: AgentPanel, action: string): bool =
-  ## ga gr gA gR ]h [h and :accept / :reject. True: handled.
+  ## :accept[!] / :reject[!] / :hunks (the review keys are `reviewKey`). True: handled.
   let ed = p.ed
   if ed.tabs.len == 0: return false
   if p.host == nil or p.host.pendingCount == 0:
@@ -311,6 +318,108 @@ proc hunkKey*(p: AgentPanel, action: string): bool =
                    ": -" & $k.oldLines.len & " +" & $k.newLines.len & "  " & $k.status)
     ed.pager = some(lines)
   else: return false
+  true
+
+# -- review mode: the screen is locked until every change is decided ---------------
+
+const
+  ReviewKeys* = ["A", "Y", "r", "R", "S", "Q"]
+  ReviewHelp* = "Review Arwen's changes: A accept all · Y accept · r reject · " &
+                "R reject all · S skip · Q quit (rejects the rest)"
+
+proc reviewing*(p: AgentPanel): bool =
+  ## Changes of hers are waiting for a decision.
+  p.host != nil and p.host.pendingCount > 0
+
+proc pendingHunks(p: AgentPanel): seq[(Proposal, int)] =
+  for pr in p.host.proposals:
+    for i, k in pr.hunks:
+      if k.status == hsPending: result.add (pr, i)
+
+proc currentHunk*(p: AgentPanel): (Proposal, int) =
+  ## The hunk under review: the one last shown (scrolling to read around it
+  ## must not change which hunk Y/r decide), else the one at the cursor,
+  ## else the first waiting.
+  let ed = p.ed
+  if p.host == nil: return (nil, -1)
+  let (sp, si) = p.shown
+  if sp != nil and sp in p.host.proposals and si in 0 ..< sp.hunks.len and
+      sp.hunks[si].status == hsPending:
+    return (sp, si)
+  if ed.tabs.len > 0:
+    let (pr, i) = p.host.hunkAt(ed.doc, ed.cursor.row)
+    if pr != nil: return (pr, i)
+  let all = p.pendingHunks
+  if all.len > 0: all[0] else: (nil, -1)
+
+proc showHunk*(p: AgentPanel, pr: Proposal, i: int) =
+  ## Switch to the hunk's buffer and put the cursor on it.
+  let ed = p.ed
+  if pr == nil: return
+  p.shown = (pr, i)
+  for ti, t in ed.tabs:
+    if t.doc == pr.doc:
+      ed.goToTab(ti)
+      break
+  if ed.doc == pr.doc:
+    ed.cursor.pos = (min(pr.hunks[i].oldRange[0], pr.doc.bottom), 0)
+
+proc showNext(p: AgentPanel, after: (Proposal, int)) =
+  ## Show the first waiting hunk after `after` (in proposal, then hunk order),
+  ## wrapping round to the first.
+  let all = p.pendingHunks
+  if all.len == 0: return
+  let key = (p.host.proposals.find(after[0]), after[1])
+  var pick = all[0]
+  for h in all:
+    if (p.host.proposals.find(h[0]), h[1]) > key:
+      pick = h
+      break
+  p.showHunk(pick[0], pick[1])
+
+proc reviewPosition*(p: AgentPanel): (int, int, string) =
+  ## (number of the current hunk among those waiting, how many wait, its file).
+  let all = p.pendingHunks
+  let cur = p.currentHunk
+  for j, h in all:
+    if h[0] == cur[0] and h[1] == cur[1]:
+      let name = if cur[0].doc.path.len > 0: cur[0].doc.path.extractFilename else: "[new]"
+      return (j + 1, all.len, name)
+  (0, all.len, "")
+
+proc decideEverything(p: AgentPanel, accept: bool): int =
+  for pr in p.host.proposals.toSeq:
+    result += p.host.decideAll(pr, accept)
+
+proc reviewKey*(p: AgentPanel, k: string): bool =
+  ## A key while the review has the screen. True if it was a review key.
+  if k notin ReviewKeys or not p.reviewing: return false
+  let ed = p.ed
+  let cur = p.currentHunk
+  case k
+  of "Y", "r":
+    let (pr, i) = cur
+    if pr == nil: return true
+    let ok = p.host.decide(pr, i, accept = k == "Y")
+    if not ok and k == "Y":
+      ed.error("That change no longer fits (those lines changed): left it out")
+    else:
+      ed.notify((if k == "Y": "Accepted" else: "Rejected") & " (" &
+                $p.host.pendingCount & " left)")
+    p.showNext(cur)
+  of "S":
+    if p.host.pendingCount > 1: p.showNext(cur)
+    else: ed.notify("That is the only change left: accept (Y) or reject (r) it")
+  of "A":
+    let n = p.decideEverything(accept = true)
+    ed.notify("Accepted " & $n & " change" & (if n == 1: "" else: "s"))
+  of "R", "Q":
+    let n = p.decideEverything(accept = false)
+    ed.notify((if k == "Q": "Closed the review: rejected " else: "Rejected ") & $n &
+              " change" & (if n == 1: "" else: "s") & ". Arwen will ask what you want instead.")
+  if p.reviewing and k != "S":
+    let (pr, i) = p.currentHunk
+    if pr != nil and (ed.tabs.len == 0 or ed.doc != pr.doc): p.showHunk(pr, i)
   true
 
 proc showFocus*(p: AgentPanel, cols, rows: int) =

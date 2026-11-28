@@ -102,6 +102,7 @@ class Journal:
         self._limit = max_bytes
         self._fd = None
         self._size = 0
+        self._lost = False            # a write failed: the next write is a snapshot
         doc.add_listener(self._on_edit, self._on_block)
 
     # -- writing ------------------------------------------------------------------
@@ -139,6 +140,13 @@ class Journal:
 
     def _append(self, entry):
         try:
+            if self._lost:
+                # an earlier write failed, so the log on disk misses edits: a
+                # "starts from the file" header plus new entries would replay
+                # wrong. The text already holds this edit; a snapshot covers it.
+                self._compact()
+                self._lost = False
+                return
             if self._fd is None:
                 self._open(self._header())
             self._write(_dumps(entry))
@@ -146,6 +154,7 @@ class Journal:
                 self._compact()
         except OSError:
             self._close_fd()          # a full disk must never stop editing
+            self._lost = True
 
     def _compact(self):
         """Replace the edit log with one snapshot of the current text."""
@@ -177,6 +186,7 @@ class Journal:
         self._remove()
         self.disk = file_signature(self.doc.path) if disk is _STAT else disk
         self._limit = self.max_bytes
+        self._lost = False
 
     def close(self):
         """The buffer is closed or Void exits normally: delete the journal."""
@@ -220,11 +230,17 @@ def check_existing(path):
     if pid != os.getpid() and _pid_alive(pid):
         return ("in_use", pid)
     rec = recover_path(path)
+    older = None
     try:
+        if os.path.exists(rec):
+            # an earlier crash's changes were never recovered or discarded:
+            # keep them beside it instead of overwriting them
+            older = rec[:-len(".recover.jsonl")] + ".recover-%d.jsonl" % int(os.path.getmtime(rec))
+            os.replace(rec, older)
         os.replace(file, rec)
     except OSError:
         return None
-    return ("stale", rec)
+    return ("stale", rec, older) if older else ("stale", rec)
 
 
 class RecoverError(Exception):

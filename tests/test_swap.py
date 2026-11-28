@@ -228,6 +228,48 @@ def test_file_open_in_another_running_void_is_not_journaled(journal_on, tmp_path
         assert json.loads(fh.readline())["pid"] == os.getppid()
 
 
+def test_after_a_failed_write_the_journal_restarts_as_a_snapshot(journal_on, tmp_path,
+                                                                 monkeypatch):
+    f = tmp_path / "a.txt"
+    f.write_text("one\ntwo\nthree\n")
+    ed = open_editor(f)
+    feed(ed, "x")                                  # journal open: header + one edit
+    real_write = os.write
+    fail = {"on": True}
+
+    def flaky(fd, data):
+        if fail["on"]:
+            fail["on"] = False
+            raise OSError(28, "No space left on device")
+        return real_write(fd, data)
+
+    monkeypatch.setattr(swap.os, "write", flaky)
+    feed(ed, "jx")                                 # this write fails
+    feed(ed, "jx")                                 # disk back: must not log only this one
+    want = list(ed.doc.lines)
+    messages.reset()
+    ed2 = open_editor(f)
+    feed(ed2, ":recover<CR>")
+    assert ed2.doc.lines == want
+
+
+def test_second_crash_keeps_the_first_crashs_unrecovered_changes(journal_on, tmp_path):
+    f = tmp_path / "a.txt"
+    f.write_text("hello\n")
+    _, ed2 = crash_and_reopen(f, "x")              # crash 1 -> .recover, ignored
+    feed(ed2, "Aworld<Esc>")                       # crash 2
+    second = list(ed2.doc.lines)
+    messages.reset()
+    ed3 = open_editor(f)
+    assert any("earlier crash were kept in" in e for e in errors())
+    older = [n for n in journals(journal_on) if ".recover-" in n]
+    assert len(older) == 1
+    feed(ed3, ":recover<CR>")
+    assert ed3.doc.lines == second
+    _, entries = swap.read_journal(str(journal_on / older[0]))
+    assert len(entries) == 1                       # crash 1's edit is still there
+
+
 def test_torn_last_line_is_ignored(journal_on, tmp_path):
     f = tmp_path / "a.txt"
     f.write_text("abc\n")

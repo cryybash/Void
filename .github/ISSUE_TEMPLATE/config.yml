@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/cryybash/Void/security/advisories/new
+    about: Report security problems privately, not as an issue.
+  - name: Documentation
+    url: https://github.com/cryybash/Void/tree/main/docs
+    about: Keys, configuration, tips and troubleshooting.

@@ -38,6 +38,7 @@ type
     persistentUndoMaxSteps*, persistentUndoMaxAgeDays*: int
     keys*: OrderedTable[string, OrderedTable[string, string]]  ## mode -> keys -> action
     theme*: string
+    colors*: OrderedTable[string, string]   ## [colors]: role -> "#fg on #bg bold"
     agent*: AgentConfig
 
 const
@@ -195,6 +196,15 @@ proc applyToml*(s: var Settings, t: TomlValueRef, errors: var seq[string]) =
     of "clipboard": L.getStr(key, v, s.clipboard, ["off", "yank", "all"])
     of "sensitive_paths": L.getStrList(key, v, s.sensitivePaths)
     of "theme": L.getStr(key, v, s.theme)
+    of "colors":
+      if v.kind != TomlValueKind.Table:
+        L.err("'colors' should be a table: [colors]")
+      else:
+        for role, c in v.tableVal.pairs:
+          if c.kind != TomlValueKind.String:
+            L.err("[colors] '" & role & "' should be a string like \"#rrggbb\"")
+          else:
+            s.colors[role] = c.stringVal
     of "keys": L.loadKeys(v, s)
     of "agent": L.loadAgent(v, s.agent)
     else: L.err("unknown setting '" & key & "' (ignored)")

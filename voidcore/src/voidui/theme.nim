@@ -111,15 +111,46 @@ const RoleNames = {
   "hunk_add": rHunkAdd, "hunk_delete": rHunkDel, "hunk_current": rHunkCur,
   "agent_edit": rAgentEdit}.toTable
 
+const AttrNames = {"bold": aBold, "dim": aDim, "italic": aItalic, "underline": aUnderline,
+                   "undercurl": aUndercurl, "reverse": aReverse, "strike": aStrike}.toTable
+
+proc colourOk(word: string, c: var Color): bool =
+  if word == "default":
+    c = DefaultColor
+    return true
+  c = hex(word)
+  not c.isDefault
+
 proc override*(t: var Theme, key, value: string): string =
-  ## Apply `key = "#fg"` or `key = "#fg on #bg"`; "" or an error message.
-  if key notin RoleNames: return "unknown theme colour '" & key & "'"
-  let role = RoleNames[key]
-  let parts = value.split(" on ")
-  let fg = hex(parts[0])
-  if fg.isDefault and parts[0].strip != "default":
-    return "theme colour '" & key & "' should be \"#rrggbb\" or \"#rrggbb on #rrggbb\""
-  t.styles[role].fg = fg
-  if parts.len > 1:
-    t.styles[role].bg = hex(parts[1])
+  ## Apply one `[colors]` entry: `"#fg"`, `"#fg on #bg"`, `"on #bg"`, any of
+  ## them followed by attributes (`bold italic underline undercurl dim
+  ## reverse strike`), or just attributes. `default` means the terminal's
+  ## own colour. Returns "" or an error message (nothing is changed then).
+  const Usage = " should look like \"#rrggbb\", \"#rrggbb on #rrggbb\" or \"#rrggbb bold\""
+  if key notin RoleNames:
+    var names: seq[string]
+    for n, _ in RoleNames: names.add n
+    return "[colors] unknown colour '" & key & "' (known: " & names.join(", ") & ")"
+  let words = value.toLowerAscii.splitWhitespace
+  if words.len == 0: return "[colors] '" & key & "'" & Usage
+  var style = t.styles[RoleNames[key]]
+  var i = 0
+  var c: Color
+  if words[i] != "on" and colourOk(words[i], c):
+    style.fg = c
+    inc i
+  if i < words.len and words[i] == "on":
+    if i + 1 >= words.len or not colourOk(words[i + 1], c):
+      return "[colors] '" & key & "'" & Usage
+    style.bg = c
+    i += 2
+  var attrs: set[Attr]
+  var anyAttr = false
+  while i < words.len:
+    if words[i] notin AttrNames: return "[colors] '" & key & "'" & Usage
+    attrs.incl AttrNames[words[i]]
+    anyAttr = true
+    inc i
+  if anyAttr: style.attrs = attrs
+  t.styles[RoleNames[key]] = style
   ""

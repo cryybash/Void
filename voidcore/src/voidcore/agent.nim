@@ -566,6 +566,16 @@ proc dropAnchors(p: Proposal) =
     k.first = nil
     k.last = nil
 
+const AfterRejectNote* =
+  "The user did not accept all of your changes. Stop here: do not write, edit or " &
+  "propose any code again now. Ask the user why they rejected it and what they want " &
+  "instead, then wait for their answer before changing anything."
+
+const AfterCloseNote* =
+  "The file was closed (or Void is quitting) before the user decided, so none of " &
+  "your pending changes were applied; nobody rejected them. Don't redo them on " &
+  "your own: ask the user whether they still want them, then wait for their answer."
+
 proc resultJson(h: AgentHost, p: Proposal, saved: bool, reason = ""): JsonNode =
   var acc, rej, stale = 0
   var list = newJArray()
@@ -580,6 +590,10 @@ proc resultJson(h: AgentHost, p: Proposal, saved: bool, reason = ""): JsonNode =
   result = %*{"accepted": acc, "rejected": rej, "stale": stale, "hunks": list,
               "saved": saved, "version": (if ds != nil: ds.version else: -1)}
   if reason.len > 0: result["closed"] = %reason
+  if reason.len > 0:                  # closed unseen: not a rejection
+    result["note"] = %AfterCloseNote
+  elif rej + stale > 0:
+    result["note"] = %AfterRejectNote
 
 proc finish(h: AgentHost, p: Proposal, reason = "") =
   ## Every hunk is decided (or the buffer went away): answer the request.
@@ -763,7 +777,7 @@ proc handlePropose(h: AgentHost, id, params: JsonNode): bool =
     return true
   h.ed.notify(h.settings.name & " proposes " & $p.hunks.len & " change" &
               (if p.hunks.len == 1: "" else: "s") & " to " & name &
-              " (ga accept, gr reject, gA / gR all, ]h next)")
+              " (A accept all, Y accept, r reject, R reject all, S skip, Q quit)")
   if h.onProposal != nil: h.onProposal(p)
   true
 

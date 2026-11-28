@@ -207,3 +207,8 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 bench/.data/
+
+# Nim test binaries built next to their sources (nim c -r tests/t_x.nim)
+voidcore/tests/t_*
+!voidcore/tests/t_*.nim
+voidcore/tests/*_cli

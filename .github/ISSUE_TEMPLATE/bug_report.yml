@@ -1,0 +1,57 @@
+name: Bug report
+description: Something doesn't work as documented, or differs from Vim
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Security problems: please use **Security → Report a vulnerability** instead.
+        Please don't paste private file contents; a minimal example is best.
+  - type: dropdown
+    id: build
+    attributes:
+      label: Build
+      options:
+        - Nim build (void)
+        - Python build (void-py / python -m void)
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `void --version`, or the commit
+      placeholder: "void 0.4.0-dev (nim)"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The file contents (minimal), the keys you typed in Vim notation, any relevant config.
+      placeholder: |
+        1. File contains: `foo bar`
+        2. Cursor on `b`, type `ciwX<Esc>`
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What should happen (what Vim does, if it is a Vim key)
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Include any message shown (`:messages` lists them)
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, terminal (and tmux if used), shell
+      placeholder: "Arch Linux, kitty 0.39, bash"

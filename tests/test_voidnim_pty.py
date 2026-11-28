@@ -12,6 +12,8 @@ import os
 import pwd
 import select
 import shutil
+import signal
+import stat
 import struct
 import subprocess
 import sys
@@ -53,7 +55,7 @@ class Session:
         self.bins, self.cols, self.rows = bins, cols, rows
         self.home = tmp_path / "home"
         cfg = self.home / ".config" / "void"
-        cfg.mkdir(parents=True)
+        cfg.mkdir(parents=True, exist_ok=True)     # a second session shares the home
         (cfg / "config.toml").write_text(config)
         self.out = b""
         pid, fd = os.forkpty()
@@ -141,6 +143,31 @@ def test_edit_save_quit(session, tmp_path):
     assert f.read_text() == "zero\none\ntwo 2\n"
 
 
+def test_killed_void_leaves_a_journal_that_recovers(session, tmp_path):
+    f = tmp_path / "a.txt"
+    f.write_text("one\ntwo\n")
+    s = session(str(f))
+    assert s.until("-- NORMAL --")
+    s.keys("dd", "A", " more", "\x1b")
+    swap = s.home / ".local" / "state" / "void" / "swap"
+    journals = list(swap.glob("*.jsonl"))
+    assert len(journals) == 1
+    assert stat.S_IMODE(journals[0].stat().st_mode) == 0o600
+    assert stat.S_IMODE(swap.stat().st_mode) == 0o700
+    os.kill(s.pid, signal.SIGKILL)                   # a crash: no cleanup runs
+    os.waitpid(s.pid, 0)
+    s.status = 0
+    assert f.read_text() == "one\ntwo\n"
+    s2 = session(str(f))
+    assert s2.until("unsaved changes from a crash")
+    s2.keys(":recover\r")
+    assert s2.until("recovered")
+    s2.keys(":wq\r")
+    assert s2.wait_exit() == 0
+    assert f.read_text() == "two more\n"
+    assert list(swap.glob("*.jsonl")) == []          # saved and quit: nothing left
+
+
 def test_screen_and_resize(session, tmp_path):
     f = tmp_path / "b.py"
     f.write_text("def f(x):\n    return x\n")
@@ -156,14 +183,50 @@ def test_screen_and_resize(session, tmp_path):
     assert "-- NORMAL --" in s.screen()[9]
 
 
+def _cpu_ticks(pid, seconds):
+    t0 = Path(f"/proc/{pid}/stat").read_text().split()
+    time.sleep(seconds)
+    t1 = Path(f"/proc/{pid}/stat").read_text().split()
+    return (int(t1[13]) + int(t1[14])) - (int(t0[13]) + int(t0[14]))
+
+
 def test_idle_uses_no_cpu(session, tmp_path):
-    s = session()
+    s = session()                                    # no file: the splash
+    assert s.until("A terminal text editor")
+    ticks = _cpu_ticks(s.pid, 1.0)
+    assert ticks <= 2, f"{ticks} CPU ticks while idle on the splash"
+    s.keys("\r")
     assert s.until("-- NORMAL --")
-    t0 = Path(f"/proc/{s.pid}/stat").read_text().split()
-    time.sleep(1.0)
-    t1 = Path(f"/proc/{s.pid}/stat").read_text().split()
-    ticks = (int(t1[13]) + int(t1[14])) - (int(t0[13]) + int(t0[14]))
+    assert s.until("NORMAL  │")                        # the HUD, which ticks each second
+    ticks = _cpu_ticks(s.pid, 1.0)
     assert ticks <= 2, f"{ticks} CPU ticks while idle"
+
+
+def test_ctrl_t_runs_a_shell_in_a_pane(session, tmp_path):
+    f = tmp_path / "a.txt"
+    f.write_text("text\n")
+    s = session(str(f), env={"SHELL": "/bin/sh", "PS1": "$ ", "ENV": ""})
+    assert s.until("-- NORMAL --")
+    s.keys("\x14")
+    assert s.until("Terminal · sh")
+    s.keys("echo pty-$((2+3))\r")
+    assert s.until("pty-5")
+    s.keys("\x14", "x", ":wq\r")                    # hide it; x edits the buffer again
+    assert s.wait_exit() == 0
+    assert f.read_text() == "ext\n"
+
+
+def test_ctrl_f_finds_and_opens_a_file(session, tmp_path):
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "target_file.txt").write_text("found me\n")
+    s = session(str(tmp_path / "start.txt"))
+    assert s.until("-- NORMAL --")
+    s.keys("\x06")
+    assert s.until("Files")
+    s.keys("/", "tgtf", "\r")
+    assert s.until("found me")
+    s.keys(":q\r")
+    assert s.wait_exit() == 0
 
 
 def _agent_config(extra=""):
@@ -180,8 +243,10 @@ def test_agent_panel_review_accept_and_reject(session, tmp_path):
     assert s.until("fake agent ready")
     assert s.until("2 changes to review")
     assert s.until("+ ALPHA")
-    s.keys("\x01", "gg", "ga", "]h", "gr")          # back to the editor; accept 1, reject 2
-    assert s.until("RESULT accepted=1 rejected=1 saved=True")
+    assert s.until("A Accept all")                  # review mode has the screen
+    s.keys("x", "dd", "\x01")                       # locked: ignored, even Ctrl-A
+    s.keys("Y", "r")                                # accept the first, reject the second
+    assert s.until("RESULT accepted=1 rejected=1 saved=True note=yes")
     assert f.read_text() == "ALPHA\nbeta\ngamma\ndelta\n"
     s.keys(":q\r")
     assert s.wait_exit() == 0
@@ -195,8 +260,9 @@ def test_agent_review_keeps_the_users_unsaved_work_unsaved(session, tmp_path):
     s.keys("Ax", "\x1b")                            # an unsaved change of the user's
     s.keys("\x01")
     assert s.until("1 change to review")
-    s.keys("\x01", "gA")
-    assert s.until("RESULT accepted=1 rejected=0 saved=False")
+    assert s.until("A Accept all")
+    s.keys("A")
+    assert s.until("RESULT accepted=1 rejected=0 saved=False note=no")
     assert f.read_text() == "one\ntwo\n"             # not written behind the user's back
     s.keys(":w\r")
     s.drain(0.2)

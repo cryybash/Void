@@ -10,24 +10,48 @@
   <em>A terminal text editor that refuses to pick a side.</em>
 </p>
 
----
+<p align="center">
+  <a href="https://github.com/cryybash/Void/actions/workflows/tests.yml"><img alt="tests" src="https://github.com/cryybash/Void/actions/workflows/tests.yml/badge.svg"></a>
+  <a href="LICENSE.txt"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue.svg"></a>
+  <img alt="Vim conformance: 558 cases" src="https://img.shields.io/badge/vim%20conformance-558%20cases-brightgreen.svg">
+  <img alt="No telemetry" src="https://img.shields.io/badge/telemetry-none-black.svg">
+</p>
 
+<p align="center">
+  <a href="docs/getting-started.md">Getting started</a> ·
+  <a href="docs/keys.md">Keys</a> ·
+  <a href="docs/configuration.md">Configuration</a> ·
+  <a href="docs/tips.md">Tips</a> ·
+  <a href="docs/arwen.md">Arwen</a> ·
+  <a href="docs/privacy.md">Privacy</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
+---
 
 ## What is Void?
 
-Void is a terminal-native text editor built from scratch in Python with the curses library. Although inspired by Vim/Neovim, it does not aim to clone them. It shares a baseline with other terminal editors, that is necessary for a good user experience. After a baseline of a standard feature implementation, It WILL grow into it's own unique identity.
+Void is a terminal-native text editor built from scratch. Although inspired by Vim/Neovim, it does not aim to clone them. It shares a baseline with other terminal editors, that is necessary for a good user experience. After a baseline of a standard feature implementation, It WILL grow into it's own unique identity.
 
 ![Void Demo](assets/BLACKVOID.gif)
 
 I have Vim motions as the current foundation of movement because I believe that language of movement is simply the fastest way to navigate and manipulate text. There are many features in both IDE's and terminal editors I plan to inherit because some things shouldn't change.
 
-Tabbed editing. An embedded terminal. A file finder panel. Visual selection. Syntax highlighting. Find and replace with confirmation workflows. Auto-pairing. Auto-indentation. Undo history. A floating HUD and Custom configuration file. All of it running inside your terminal, all of it driven by the keyboard, and all of it just the beginning.
+Tabbed editing. An embedded terminal. A file finder panel. Visual selection. Syntax highlighting. Find and replace with confirmation workflows. Auto-pairing. Auto-indentation. Undo history. A floating HUD and Custom configuration file. A local coding agent whose every edit waits for your approval. All of it running inside your terminal, all of it driven by the keyboard, and all of it just the beginning.
 
 ## Current State
 
 **Void is a work in progress.** It has rough edges, I am VERY new to shipping any type of software let alone a tool of this scope. There are still plenty of missing features and things will or may break and my ideas aren't all concrete, but that's what it's all about. I want this to be something that it's users find truly useful, but I can't get there without going through the tribulations. This is an actively evolving project, not a polished release BY ANY MEANS. Things will be subject to change, improvement and outright being thrown out.
 
 That being said -- it works. You can open files, edit them, save them, search through them, select and manipulate text visually, manage tabs, run shell commands, and navigate your filesystem without ever leaving the terminal or reaching for a mouse.
+
+Void currently comes in two builds that behave the same and share one config file:
+
+| | **Nim build** (`void`) | **Python build** (`void-py`) |
+|---|---|---|
+| | The new, fast editor (0.4.0-dev). Becomes the default at 1.0. | The original (0.3.0b1), kept as the reference. |
+| Runs as | One static binary, no runtime dependencies | Python 3.11+, standard library only |
+| Only here | Arwen's agent panel with review, a real shell pane, fuzzy file finder, mouse, themes | Splash animation |
 
 ## Features
 
@@ -37,12 +61,15 @@ That being said -- it works. You can open files, edit them, save them, search th
 - **Modal editing** — Normal, Insert, Visual, and Command modes
 - **Visual mode** — Character (`v`), Line (`V`), and Block (`Ctrl+V`) selection with delete, yank, change, and indent operations
 - **Tabbed buffers** — Open multiple files, switch between them with `gt`/`gT` or `:tabn`/`:tabp`
-- **Integrated terminal** — Toggle an inline shell panel with `Ctrl+T`, run commands without leaving the editor
-- **File finder** — Browse and open files from a side panel with `Ctrl+F`
+- **Integrated terminal** — `Ctrl+T` opens your shell in a pane under the text: a real terminal with colours, full-screen programs and job control (Nim build)
+- **File finder** — Browse folders from a side panel with `Ctrl+F`, or press `/` to fuzzy-find any file in the project (Nim build)
+- **Arwen, a local coding agent** — `Ctrl+A` opens her panel. She sees your open buffers live; her edits arrive as changes you accept or reject (`A` `Y` `r` `R` `S` `Q`), and after a rejection she asks what you want instead. Her model runs on your machine (Nim build, [details](docs/arwen.md))
+- **Mouse** — Click to place the cursor, wheel to scroll text and panes (Nim build)
 - **Search and replace** — regex `/` and `?` with incremental highlighting, `ignorecase`/`smartcase`, `:s/pat/rep/gc` with ranges (`:%s`, `:'<,'>s`, `:3,7s`), and the quick `/find/replace/g` form
 - **Crash recovery** — unsaved edits are journaled; after a crash `:recover` brings them back
 - **Files changed outside Void** — detected and reloaded (undoable), or you're asked if you changed them too
 - **Your own keybinds** — `[keys.normal]` etc. in `config.toml`, including `ex:` commands and insert mappings like `jk`
+- **Themes** — `void` and `void-light`, and any colour overridable in `[colors]` (Nim build)
 - **Syntax highlighting** — Token-based highlighting for Python, C++, C, Rust and JavaScript (more languages to come)
 - **Auto-indentation** — Smart indent that respects Python block structures
 - **Auto-pairing** — Brackets, braces, parentheses, and quotes auto-close in Insert mode
@@ -52,10 +79,11 @@ That being said -- it works. You can open files, edit them, save them, search th
 - **Cursor line highlighting** — Visual emphasis on the current line
 - **Floating HUD** — Mode indicator, filetype, clock, and session timer in a top-right overlay
 - **Horizontal scrolling** — Smooth margin-based scrolling for long lines
-- **Splash screen** — Animated matrix rain startup with recent file access and keybind hints
+- **Splash screen** — Startup screen with recent file access and keybind hints (animated matrix rain in the Python build)
 - **Recent files** — Tracks and surfaces your recently opened files on launch
-- **Custom Config** -- Generate default .toml config file with `:config` 
-- **Private by design** — no telemetry, no network calls; everything Void keeps about you lives owner-only in `$XDG_STATE_HOME/void/`, and files like `.env` or keys are never copied anywhere automatically (`sensitive_paths`)
+- **Custom Config** -- Generate default .toml config file with `:config`
+- **Fast** — the Nim build opens a 100 MB file faster than Vim and uses less memory doing it ([numbers](spike/REPORT.md))
+- **Private by design** — no telemetry, no network calls; everything Void keeps about you lives owner-only in `$XDG_STATE_HOME/void/`, and files like `.env` or keys are never copied anywhere automatically (`sensitive_paths`). [What Void stores, and how to check](docs/privacy.md)
 
 ![Editor Screenshot](assets/VOID11.png)
 
@@ -63,141 +91,120 @@ That being said -- it works. You can open files, edit them, save them, search th
 
 ## Installation
 
-### Requirements
+Full instructions, including terminal setup: [docs/getting-started.md](docs/getting-started.md).
 
-- Python 3.11+ (uv installs this automatically)
-- A terminal emulator with color support
+### Nim build (recommended)
 
+Requirements: Linux, a C compiler, and Nim 2.2.x (e.g. `choosenim 2.2.14`).
 
-### From source
+```bash
+git clone https://github.com/cryybash/Void.git
+cd Void/voidcore
+nimble install -y --depsOnly
+nimble app                              # builds voidcore/bin/void
+ln -s "$PWD/bin/void" ~/.local/bin/void
+```
+
+`nimble dist` builds a static binary tarball instead; Arch users can package it with `packaging/arch/PKGBUILD`.
+
+### Python build
+
+Requirements: Python 3.11+ (uv installs this automatically).
+
 ```bash
 git clone https://github.com/cryybash/Void.git
 cd Void
-```
-
-
-Then install with any of:
-```bash
 uv tool install .     # recommended
 pipx install .        # alternative
 pip install .         # if you don't have uv or pipx
 ```
 
-
-
 ### Usage
+
 ```bash
-void               # Open with splash screen 
-void myfile.py     # Open specific file type/extension 
+void               # Open with splash screen
+void myfile.py     # Open a file
+void a.py b.py     # One tab per file
 ```
-
-
 
 ## Keybinds
 
-A full keybind reference is available in [`keybinds.md`](void/config/keybinds.md).
-What changed since v0.2.0 (bug fixes, the new architecture, new keys) is in [`CHANGELOG.md`](CHANGELOG.md).
+Every key, command and mouse action is in **[docs/keys.md](docs/keys.md)**; workflows and tricks are in [docs/tips.md](docs/tips.md). What changed since v0.2.0 is in [`CHANGELOG.md`](CHANGELOG.md).
 
 **Quick overview:**
 
 ```
-NORMAL                          INSERT
-h j k l .... move cursor        Esc ........ back to Normal
-w b e ...... word jump          Enter ...... new line (auto-indent)
-0 $ ^ ...... line start/end     Backspace .. delete behind
-gg / G ..... file top/bottom    ([{"" ...... auto-pair
-Ctrl+D/U ... half-page scroll
-                                TERMINAL (Ctrl+T)
-i .......... enter Insert       Esc ........ back to editor
-o / O ...... open line below/   Enter ...... run command
-             above              Up/Down .... command history
-x .......... delete char        Ctrl+N/P ... scroll output
-d y c > < .. operator + motion
-dd yy cc ... whole line         FILE FINDER (Ctrl+F)
-3j 2dw ..... counts             j/k ........ navigate
-. .......... repeat last change Enter ...... open / navigate
-p / P ...... paste after/before h .......... go back a directory
-u .......... undo               r .......... refresh file finder
-Ctrl+R ..... redo              `.`.......... reveal hidden files
-/ ? ........ search (regex)     COMMAND MODE (:)
-n / N ...... next/prev match    :w  :q  :wq  :q!  :wa  :qa
-* # ........ word under cursor  :e  :e!  :tabnew  :tabn  :tabp
-f t ; , .... find char          :%s/a/b/g  :'<,'>s  :3,7d
-ciw da" yi( text objects        :recover  :reg  :checktime
-"ayy "+p ... registers          :saveas  :messages  :config
-gt / gT .... next/prev tab
-v V Ctrl+V . visual modes
+GLOBAL                                   NORMAL: MOVE
+Ctrl-A  Arwen's panel (start / focus)    h j k l      left down up right
+Ctrl-T  shell pane (show / focus / hide) w b e        word start, back, end
+Ctrl-F  file finder (/ = fuzzy)          0 ^ $        line start, first char, end
+F9      push-to-talk with Arwen          gg G  5G     first, last, line 5
+                                         f{c} t{c}    find / till char; ; , repeat
+NORMAL: EDIT                             %            matching bracket
+i a I A gI   insert                      Ctrl-D Ctrl-U  half page down / up
+o O          open line below / above     * #          word under cursor
+x X          delete char / char before   /re ?re n N  regex search
+s S C D      substitute / change / del
+r{c} ~ J gJ  replace, case, join         VISUAL
+p P          put after / before          v V Ctrl-V   char / line / block
+u Ctrl-R .   undo, redo, repeat          d y c > <    operate on selection
+"a "+ "_     registers, clipboard, void  :            ex on selected lines
+gt gT        next / previous tab
+                                         REVIEW (Arwen's changes)
+OPERATORS (+ motion or text object)      A  accept all     Y  accept this
+d c y > <    dw ciw yi( >ip d/foo<CR>    r  reject this    R  reject all
+dd cc yy     whole lines                 S  skip           Q  quit (reject rest)
+
+EX                                       TEXT OBJECTS (i = inner, a = around)
+:w :q :wq :x :q! :wa :qa :wqa            iw aw iW aW  word / WORD
+:e FILE :tabnew FILE :tabc :tabn :tabp   is as ip ap  sentence / paragraph
+:%s/a/b/g  :'<,'>s/a/b/gc  :3,7d         i" i' i`     quotes
+:recover :discard :reg :messages         i( i{ i[ i<  brackets (also ib iB)
+:arwen TEXT  :accept :reject :hunks      it at        HTML/XML tag
+:term :config :checktime :saveas FILE
 ```
 
 ## Project Structure
 
 ```
 Void/
-├── void/
-│   ├── app.py           Entry point: curses setup, layout, drawing, main loop
-│   ├── __main__.py      `python -m void` (and `--headless-test` for conformance files)
-│   ├── headless.py      Run keys against the editor without a terminal (tests, bench)
-│   ├── config/
-│   │   ├── keys.py      Named constants (keycodes, defaults, config values)
-│   │   ├── settings.py  TOML config loading and defaults
-│   │   ├── colors.py    Colour pair constants
-│   │   └── keybinds.md  Keybind reference
-│   ├── core/
-│   │   ├── document.py  Text, path, file format; edits as changesets; undo tree; anchors
-│   │   ├── view.py      Cursor, selection and scroll of one window onto a document
-│   │   ├── fileio.py    Loading and atomic saving that keep line endings and encoding
-│   │   ├── textwidth.py Display width of tabs, wide and combining characters
-│   │   ├── recent.py    Recently opened files
-│   │   ├── state.py     Private state directory (owner-only files), sensitive paths
-│   │   ├── clipboard.py System clipboard tools ("+ and "* registers), OSC 52
-│   │   ├── swap.py      Crash-recovery journal and :recover
-│   │   └── undofile.py  Undo history kept across sessions (opt-in)
-│   ├── edit/
-│   │   ├── motions.py   Motions (h j k l w b e 0 ^ $ G gg f t % n N * ...) as pure functions
-│   │   ├── textobjects.py Text objects (iw aw is ip i" i( it ...), ported from Vim
-│   │   └── operators.py Operators (d y c > <), put and registers
-│   ├── modes/
-│   │   ├── editor.py    The Editor: tabs, modes, registers, counts, "." repeat, ex commands
-│   │   ├── keymap.py    Key sequences -> actions, one layer per mode
-│   │   ├── excmd.py     Ex command ranges (:3,7  :%  :'<,'>  :.+2)
-│   │   └── search.py    Regex search, :s, confirm-replace
-│   ├── ui/
-│   │   ├── display.py   Line drawing, gutter, status bar
-│   │   ├── syntax.py    Language detection and a stateful lexer (multi-line strings/comments)
-│   │   ├── screen.py    Curses screen and an in-memory screen for tests
-│   │   ├── eventloop.py Sleeps until input, command output, a timer or a wake-up
-│   │   ├── input.py     Key reading, bracketed paste
-│   │   ├── messages.py  Status-line messages and :messages history
-│   │   ├── splash.py    Animated splash screen
-│   │   └── aesthetics.py Floating HUD widget (mode label, clock, time-elapsed and filetype)
-│   └── features/
-│       ├── terminal.py  Inline terminal panel (subprocess, history, draw)
-│       └── file_finder.py File browser panel
-├── tests/               pytest suite and conformance cases
-├── bench/               Benchmark scripts
-├── spike/               Nim prototypes for the rewrite (rope, terminal layer) and their report
-├── tools/agent_eval/    Test harness for the local AI agent (dev tool, not installed)
-└── assets/
-    └── ...              Logo images and demo GIF
+├── voidcore/            Nim build
+│   ├── src/voidcore/    The core: rope, Document + undo tree, motions, search, editor modes, agent host
+│   ├── src/voidui/      The terminal front end: renderer, panes, Arwen's panel, journal, clipboard
+│   ├── src/voidapp.nim  The `void` binary
+│   └── tests/           Nim tests and the conformance runner
+├── void/                Python build (core, edit, modes, ui, features)
+├── tests/               pytest suite, differential tests (Nim vs Python), conformance cases
+├── docs/                User and developer documentation
+├── bench/               Benchmarks against other editors
+├── spike/               The Nim prototypes and the report behind the rope design
+├── packaging/           Distribution packaging (Arch PKGBUILD)
+├── tools/agent_eval/    Test harness for local LLMs (dev tool, not installed)
+└── assets/              Logo images and demo GIF
 ```
+
+How it fits together: [docs/architecture.md](docs/architecture.md).
 
 ## The Road Ahead
 
 I believe there is a space "in-between" among text editors and IDE's, a space where my eyes are set. On one end, you have Vim/Neovim — fast, endlessly configurable, but quite minimal by design. On the other, you have full blown Dev environments(IDE's) that are rich with features, visually intuitive, but with heavy and inefficient mouse-driven workflows. I imagine Void filling a gap most would say does not exist, a gap in-between that takes the best from both worlds while not paying the consequences. I want to see how far you can really go with something like this. I want to push the boundaries of this space, why? Because I love a good, elegant tool, but most importantly...why not?
 
+A few long term goals include broader language support, LSP and tree-sitter, splits, and a Python scripting and plugin layer. It will also have features that have traditionally been reserved for heavyweight editors, but most excitingly, features you would not expect in a terminal based tool.
 
-A few long term goals include rewriting performance critical parts in a systems language as the project grows. It will have broader language support, plugin architecture, user configuration files. It will also have features that have traditionally been reserved for heavyweight editors, but most excitingly, features you would not expect in a terminal based tool.
+This is just the beginning of a project I am already deeply fond of :p
 
-This is just the beginning of a project I am already deeply fond of :p 
+**Where it stands:** the editor has been rebuilt in Nim. The core beats Vim on every buffer benchmark we run (opening a 100 MB file, memory, edit/undo/redo, replace-all, search; see [`spike/REPORT.md`](spike/REPORT.md)), the Nim build now does everything the Python build does and more ([parity checklist](docs/g4-parity.md)), and it becomes the default editor at 1.0. Next come IDE features and the scripting layer, then a published benchmark against the fastest terminal editors.
 
-v0.3.0b1 (beta): Vim fundamentals, crash recovery, regex search and user keybinds are in. The Nim prototype of the new buffer core is done and beats Vim on every buffer benchmark we run (opening a 100 MB file, memory, edit/undo/redo, replace-all, search; see [`spike/REPORT.md`](spike/REPORT.md)), so the real Nim core is being built next (see [`CHANGELOG.md`](CHANGELOG.md)).
+## Contributing
+
+Bug reports, Vim differences, conformance cases and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md); security problems go through [SECURITY.md](SECURITY.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+Void is licensed under the [Apache License 2.0](LICENSE.txt). Copyright 2026 Bailey Lane-Beber; see [NOTICE](NOTICE).
 
 ---
 
 <p align="center">
-  <sub>Built from scratch. No dependencies. No compromises. Just the terminal.</sub>
+  <sub>Built from scratch. No runtime dependencies. No compromises. Just the terminal.</sub>
 </p>
-
-## License
-
-Void is licensed under the [Apache License v2.0](LICENSE.txt).

@@ -1,4 +1,4 @@
-# HANDOFF — Void editor rework (P6 in progress: Nim front end runs, Arwen's panel + accept/reject done; see §2)
+# HANDOFF — Void editor rework (P6 nearly done: the Nim build has everything the Python build has; G4 next; see §2)
 
 Written 2026-11-26 at the end of session 6 (P4 Nim spike + agent-eval harness);
 §2.3 updated each session since (latest: session 13, 2026-11-27, milestone 9 +
@@ -10,7 +10,19 @@ side wired in her repo with the owner's OK; committed at the owner's request
 in both repos (Void: "P6 (part 1)", the commit after 61c3121; Arwen:
 `35795bb feat(void)`, after a59cd4a); **both pushed** at the owner's
 request (2026-11-27; Arwen's push also published her 34 earlier local
-commits to her private repo)**).
+commits to her private repo)**); **session 16, 2026-11-27: P6 part 2 —
+crash journal, persistent undo, clipboard, Ctrl-T shell, Ctrl-F finder,
+mouse, HUD, splash, `[colors]`, editor bench, packaging; `void` in the shell
+now runs the Nim build; then (owner's request) **review mode locks the screen**
+(A Y r R S Q + clickable buttons, the ga/gr/gA/gR/]h/[h keys are gone) and
+**after a rejection Arwen asks why** instead of rewriting (Void's `note` in
+the `buffer/propose` reply + an owner-approved edit to her `void_bridge.py`).**
+**Session 17, 2026-11-27: code audit of P6 part 2 (9 fixes, each tested),
+complete docs (`docs/`, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, GitHub
+templates), LICENSE.txt = plain Apache 2.0 + `NOTICE`; sessions 16 + 17
+committed and pushed in both repos at the owner's request (Arwen: the
+bridge change, and separately the owner's own voice + "Evenstar" REPL work,
+which another Claude session made).**
 **Read this file top to bottom, then `CLAUDE.md`, then start at §2.** History
 is in `CHANGELOG.md`; the P4 numbers and reasoning are in `spike/REPORT.md`.
 
@@ -36,7 +48,12 @@ is in `CHANGELOG.md`; the P4 numbers and reasoning are in `spike/REPORT.md`.
   **Her repo (`~/crybash/agents`)**: the owner approved small additive edits
   (session 15): `void_bridge.py`, hooks in `tools.py`/`arwen.py`, a new test
   file, one bug fix (the wake word); committed and pushed there at the
-  owner's request. Ask before any further change to her files or commits there.
+  owner's request. Session 16 (owner approved): `void_bridge.py` `_describe`
+  asks-after-reject text + `ASK_AFTER_REJECT`, one test in
+  `tests/test_void_bridge.py`; committed and pushed in session 17 (the
+  owner said "you can touch arwen" and asked for both repos to be
+  committed and pushed). Another Claude session works on her REPL
+  (`arwen_ui.py`); ask before further changes to her files.
 - **P6 is in progress** (§2): `voidcore/src/voidui/` + `src/voidapp.nim`,
   binary `voidcore/bin/void` (`nimble app`).
 - The P4 commit (`22ce1e9`) is pushed to `origin/main` (owner asked, 2026-11-26).
@@ -44,14 +61,14 @@ is in `CHANGELOG.md`; the P4 numbers and reasoning are in `spike/REPORT.md`.
 Verify the tree in about a minute:
 
 ```bash
-cd /home/crybash/crybash/pythonprojects/Void
-uv run --extra dev pytest -q                                                 # 1110 passed, 3 skipped (~100 s)
+cd ~/crybash/pythonprojects/Void
+uv run --extra dev pytest -q                                                 # 1155 passed, 3 skipped (~105 s)
 uv run --extra dev python -m void --headless-test tests/conformance/*.toml   # 558 passed, 0 failed
 uv run --extra dev python tests/vim_oracle.py tests/conformance/*.toml       # 527 agree, 0 differ, 31 skipped
 nim --version                                                                # 2.2.14 (choosenim)
-cd voidcore && nimble test        # 232 Nim tests + 558 conformance cases, x 2 node sizes (~1 min)
+cd voidcore && nimble test        # 296 Nim tests + 558 conformance cases, x 2 node sizes (~1 min)
 cd voidcore && nimble app && bin/void somefile.py    # the Nim build (P6)
-cd ~/crybash/agents && venv/bin/python -m unittest discover tests   # Arwen: 152 OK
+cd ~/crybash/agents && venv/bin/python -m unittest discover tests   # Arwen: 153 OK
 cd spike/rope && nim c -r --hints:off -d:LeafMax=16 -d:MaxKids=4 test_rope.nim   # 9 OK
 ```
 
@@ -77,10 +94,11 @@ regressions; the plan pins 2.2.x).
 
 ---
 
-## 2. NOW: P6, the Nim front end (session 15 status)
+## 2. NOW: P6, the Nim front end (session 16 status)
 
-**Resume here.** Everything below is committed and pushed (session 15, owner
-asked); push only when asked. New work: commit only when asked.
+**Resume here.** Sessions 15–17 are committed and pushed (session 17: the
+audit fixes and the docs, CHANGELOG.md top section). Commit/push new work
+only when the owner asks.
 
 ### 2.0 What exists
 - `voidcore/src/voidapp.nim` -> `voidcore/bin/void` (`cd voidcore && nimble app`):
@@ -95,7 +113,7 @@ asked); push only when asked. New work: commit only when asked.
   keys, `:arwen`), `app.nim` (poll loop, layout, key routing).
 - Keys: **Ctrl-A** = start Arwen / move the focus editor <-> her panel
   (everything else goes to her while she has it; Shift-PageUp/Down and the
-  wheel scroll her history); **ga gr gA gR ]h [h** review; **F9** in the
+  wheel scroll her history); **review mode** (her proposals lock the screen: A accept all, Y accept, r reject, R reject all, S skip, Q quit, or click the bar's buttons); **F9** in the
   editor = her push-to-talk. Ex: `:arwen [TEXT|hide|show|stop|restart|ptt|voice|wake|mute]`,
   `:accept[!]`, `:reject[!]`, `:hunks`.
 - Config (`~/.config/void/config.toml`, shared with Python):
@@ -104,23 +122,55 @@ asked); push only when asked. New work: commit only when asked.
 - Tests: `voidcore/tests/t_term.nim`, `t_ui.nim`, `t_agent.nim` (review
   suite), `tests/screen_cli.nim` (replays output through the VT, prints the
   screen); `tests/test_voidnim_pty.py` + `tests/agent_fixtures/fake_agent.py`.
+- Session 16 added: `journal.nim` (crash journal, `:recover`/`:discard`,
+  same format + names as Python), `undofile.nim` (persistent undo, opt-in),
+  `../voidcore/sha256.nim`, `clipboard.nim` (`Registers.clipboard` hook,
+  OSC 52 via `osc52Writer`), `termpane.nim` (Ctrl-T shell, `:term`),
+  `finder.nim` (Ctrl-F, `/` fuzzy), `hud.nim` (HUD + splash); mouse clicks
+  and wheel in `app.nim`; `[colors]` in `config.nim`/`theme.nim`;
+  `Document.restoreHistory`; review mode (`panel.nim` `reviewKey`,
+  `currentHunk`, `showHunk`; `app.nim` `updateReview`, `reviewEvent`,
+  `drawReviewBar`; `agent.nim` `AfterRejectNote` -> `note`). Tests `t_journal`, `t_clipboard`, `t_panes`,
+  `tests/journal_cli.nim` + `tests/test_voidcore_journal.py` (cross-build).
+  Checklist for G4: `docs/g4-parity.md`. Bench: `bench/editors.py`.
+  Packaging: `nimble dist`, `packaging/arch/PKGBUILD`.
+- The shell command `void` = symlink `~/.local/bin/void` -> `voidcore/bin/void`
+  (rebuild with `nimble app`); `void-py` runs the Python editor.
 
 ### 2.1 Next steps (P6, in this order unless the owner says otherwise)
-1. Run it for real with the owner: `bin/void file`, Ctrl-A starts the real
-   Arwen (loads her voice, uses Ollama). **Don't start the real Arwen
-   unasked** (it can speak out loud and uses the GPU); the fake agent and
-   her real bridge without a model are what the tests use.
-2. Crash journal (`void/core/swap.py`, on by default, `:recover`/`:discard`)
-   and persistent undo (opt-in) in Nim — privacy rules in §4. Until then the
-   Nim build has no crash journal (say so at G4).
-3. Clipboard hook (`Registers.clipboard`: wl-copy/xclip/xsel, OSC 52 opt-in).
-4. Inline terminal (Ctrl-T): reuse `pty.nim` + `vt.nim` (P8's PTY terminal,
-   early) with the same panel code; file finder (Ctrl-F, `fuzzy.nim`);
-   splash; HUD; mouse clicks in the text; `[theme.colors]`.
-5. Bench the front end (keystroke-to-frame, start-up) vs the Python app and
-   Vim; packaging (static binary, PKGBUILD); the G4 parity checklist.
+1. Run it for real with the owner: `void file` (the Nim build), Ctrl-A
+   starts the real Arwen (loads her voice, uses Ollama). **Don't start the
+   real Arwen unasked** (it can speak out loud and uses the GPU); the fake
+   agent and her real bridge without a model are what the tests use.
+2. Commits are done (sessions 16 + 17 pushed in both repos). Ask the owner
+   about **G4**
+   (`docs/g4-parity.md`: what is the same, better, not ported). Open small
+   choices for them: port the splash's letter-rain animation or drop it;
+   `[colors]` name (not `[theme.colors]`: `theme` is a string key).
+3. After G4 (owner's yes): make the Nim build the packaged default
+   (pyproject entry point / README / CI release job), version 1.0, then P8
+   (IDE features + Python scripting layer).
+4. Perf follow-ups if wanted: see the bench results (`bench/results/*-editors.md`).
 
 ### 2.2 Design notes worth keeping
+- **Review mode** (owner, session 16): when any of her changes wait, the
+  app locks as soon as the editor is idle (never mid-insert; the proposal
+  itself already waits for that). While locked only `A` (accept all), `Y`
+  (accept the current hunk), `r` (reject it), `R` (reject all), `S` (skip to
+  the next, wrapping), `Q` (close the review, rejecting the rest) and the
+  same buttons on row 0 (`reviewButtons`; short labels on narrow screens)
+  do anything; the wheel and PageUp/PageDown only scroll so the change can
+  be read; every other key shows the help, every other click is ignored,
+  Ctrl-A/Ctrl-T/Ctrl-F included; panes lose the focus. The "current" hunk is
+  the one at the cursor (`hunkAt`), so what is highlighted is what Y/r act
+  on. The lock lifts when nothing is pending. `:accept[!]` `:reject[!]`
+  `:hunks` still exist as ex commands.
+- **After a rejection she asks** (owner, session 16): any reply with a
+  rejected/stale hunk or a closed buffer carries `note` =
+  `agent.AfterRejectNote` ("stop, don't write code, ask why and what they
+  want instead, wait"); her bridge puts it in the tool result verbatim
+  (fallback text `ASK_AFTER_REJECT` in `void_bridge.py`). Change the wording
+  on Void's side.
 - Review hunks never change the buffer until accepted. `:w` writes the
   buffer as it is (D10 settled). Save after review only if the user had no
   unsaved changes when the proposal came.
@@ -408,10 +458,10 @@ all built in session 15 (see §2 and CHANGELOG.md):**
   (Python 3.14 venv, `arwen` launcher in `~/.local/bin`, config
   `~/.config/arwen/`). Default model: Ollama `qwen36-35b-a3b-heretic:latest`
   (the same Qwen3.6-35B-A3B heretic MoE the plan picked). Ollama runs on this
-  PC (the Tailscale address `100.106.199.117` is this machine) and keeps the
+  PC (its Tailscale address is this machine) and keeps the
   model loaded (~13.6 GB of the 16 GB VRAM), so **Void must not start a
   second llama.cpp server**: it reaches the model only through Arwen.
-- Her repo: only the session-15 additive edits are approved; ask before
+- Her repo: only the session-15 and session-16 additive edits are approved; ask before
   more. The owner said no more Ollama/llama.cpp work is needed for Void.
 - Arwen also has opt-in 9router (cloud) models; Void withholds all buffer
   text from any model Arwen reports as not local (`allow_remote` opt-in).
@@ -461,7 +511,11 @@ all built in session 15 (see §2 and CHANGELOG.md):**
 - D4 settled by the owner: review (accept/reject) is required; `review =
   false` exists as an option. D10 settled: `:w` writes the buffer without
   pending hunks;
-- (pushing done for session 15: Void 2e03e64, Arwen 35795bb);
+- (pushing done for sessions 15–17 in both repos);
+- the Tailscale IP that was in this file (pushed in 2e03e64) was removed in
+  session 17; scrubbing it from git history needs a force-push: the owner's call;
+- `voidcore.nimble` said `license = "MIT"`; corrected to Apache-2.0 to match
+  LICENSE.txt (session 16) — mention it to the owner;
 - unique-feature picks (rec. #1, #2, #3, #13, #16 in the plan);
 - whether to keep `uv.lock` committed;
 

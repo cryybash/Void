@@ -3,12 +3,14 @@
 ## Opening, saving (`:w`, `:w NAME`, `:saveas`, `:wq`, `:x`, `:wa`, `:wqa`),
 ## reloading (`:e`, `:e!`, autoread), closing tabs (`:tabc`), external-change
 ## checks (`:checktime`, focus, a timer, before `:w`) with the load/keep
-## prompt, and recent files. The editor core sends every ex command it
-## doesn't know to `exHook`; `install` plugs this module in.
+## prompt, recent files, the crash journal (`journal.nim`: `:recover`,
+## `:discard`) and persistent undo (`undofile.nim`, opt-in). The editor core
+## sends every ex command it doesn't know to `exHook`; `install` plugs this
+## module in.
 
 import std/[options, os, strutils, unicode]
 import ../voidcore/[editor, fileio, syntax]
-import ./config, ./state
+import ./config, ./state, ./journal, ./undofile
 
 type
   TabInfo* = ref object of RootObj
@@ -16,12 +18,15 @@ type
     disk*: Option[FileSignature]   ## the file as last read, written or acknowledged
     highlighter*: Highlighter
     hlLang*: Lang
+    journal*: Journal              ## crash-recovery journal, if on for this file
+    recoverFile*: string           ## journal a crash left for this file (:recover)
 
   Files* = ref object
     ed*: Editor
     settings*: Settings
     filePrompt*: Tab               ## asking "load the file or keep yours?"
     beforeQuit*: proc ()           ## the app's cleanup on a normal exit
+    swapCleaned, undoCleaned: bool  ## old leftovers deleted once per session
 
 const NewFileName* = "[new]"
 
@@ -89,6 +94,85 @@ proc loadTab*(f: Files, path: string): Tab =
                 "(it will be saved as latin-1)")
   addRecentFile(full, f.settings.maxRecentFiles, f.settings.sensitivePaths)
 
+# -- persistent undo (opt-in) ----------------------------------------------------------
+
+proc undoFileOk(f: Files, t: Tab): bool =
+  f.settings.persistentUndo and not t.isUnnamed and
+    not isSensitive(t.doc.path, f.settings.sensitivePaths)
+
+proc loadUndo(f: Files, t: Tab) =
+  if not f.undoFileOk(t): return
+  if not f.undoCleaned:
+    f.undoCleaned = true
+    undofile.cleanup(f.settings.persistentUndoMaxAgeDays)
+  if fileExists(t.doc.path): discard undofile.load(t.doc)
+
+proc saveUndo(f: Files, t: Tab) =
+  if not f.undoFileOk(t): return
+  try:
+    undofile.write(t.doc, f.settings.persistentUndoMaxSteps)
+  except CatchableError as e:
+    f.ed.error("Couldn't save the undo history: " & e.msg)
+
+# -- crash-recovery journal --------------------------------------------------------------
+
+proc closeJournal*(t: Tab) =
+  let info = t.info
+  if info.journal != nil:
+    info.journal.close()
+    info.journal = nil
+
+proc journalSaved(t: Tab) =
+  if t.info.journal != nil: t.info.journal.saved(t.info.disk)
+
+proc attachJournal*(f: Files, t: Tab) =
+  ## Start journaling the tab's unsaved edits (if `swap_journal` is on), and
+  ## report a journal a crash left behind for the file.
+  if not f.settings.swapJournal or t.isUnnamed or t.info.journal != nil or
+      isSensitive(t.doc.path, f.settings.sensitivePaths):
+    return
+  if not f.swapCleaned:
+    f.swapCleaned = true
+    journal.cleanup(f.settings.swapMaxAgeDays)
+  let found = checkExisting(t.doc.path)
+  case found.kind
+  of fkInUse:
+    f.ed.error("\"" & t.displayPath & "\" is open in another Void (pid " & $found.pid &
+               "); not journaling it here")
+    return
+  of fkStale:
+    t.info.recoverFile = found.file
+    f.ed.error("\"" & t.displayPath & "\": unsaved changes from a crash were found. " &
+               ":recover restores them, :discard deletes them")
+    if found.older.len > 0:
+      f.ed.error("Changes from an earlier crash were kept in " & found.older)
+  of fkNone: discard
+  t.info.journal = newJournal(t.doc, f.settings.swapMaxMb * 1024 * 1024, t.info.disk)
+
+proc renamed(f: Files, t: Tab) =
+  ## The tab's file name changed (:saveas, :w NAME): journal under the new name.
+  t.closeJournal()
+  f.attachJournal(t)
+
+proc recoverCmd(f: Files, t: Tab, discardIt: bool) =
+  let file = t.info.recoverFile
+  if file.len == 0:
+    f.ed.error("Nothing to recover for this file")
+    return
+  if not discardIt:
+    var n: int
+    try:
+      n = recover(t.doc, file)
+    except RecoverError as e:
+      f.ed.error("Can't recover: " & e.msg)
+      return
+    t.view.cursor.clamp(t.doc)
+    f.ed.notify("\"" & t.displayPath & "\": recovered " & $n & " change" &
+                (if n != 1: "s" else: "") & " (u undoes it; :w to keep it)")
+  discard tryRemoveFile(file)
+  t.info.recoverFile = ""
+  if discardIt: f.ed.notify("Crash journal deleted")
+
 proc openFile*(f: Files, path: string): Tab =
   ## Switch to the file's tab, opening it if needed. nil if it can't be opened.
   let existing = f.findTab(path)
@@ -98,6 +182,8 @@ proc openFile*(f: Files, path: string): Tab =
   let t = f.loadTab(path)
   if t == nil: return nil
   f.ed.openTab(t)
+  f.loadUndo(t)
+  f.attachJournal(t)
   t
 
 # -- external changes ---------------------------------------------------------------
@@ -155,6 +241,7 @@ proc reloadTab*(f: Files, t: Tab, quiet = false): bool =
   d.fmt = fmt
   d.markSaved()
   t.info.disk = sig
+  t.journalSaved()
   t.view.cursor.pos = pos               # same line and column, like Vim
   t.view.cursor.clamp(d)
   if not quiet:
@@ -184,6 +271,7 @@ proc checkExternal*(f: Files, only: seq[Tab] = @[]): bool =
       continue
     if not t.doc.modified and f.sameAsBuffer(t):
       t.info.disk = sig                 # touched, or rewritten with the same text
+      t.journalSaved()
       continue
     result = true
     if not t.doc.modified and f.settings.autoread:
@@ -229,6 +317,8 @@ proc saveTab*(f: Files, t: Tab, force = false): bool =
   if not f.writeFile(t.doc.path, t.doc): return false
   t.info.disk = fileSignature(t.doc.path)
   t.doc.markSaved()
+  t.journalSaved()
+  f.saveUndo(t)
   let extra = t.doc.fmt.describe()
   f.ed.notify("\"" & t.displayPath & "\" written, " & $t.doc.len & "L" &
               (if extra.len > 0: " [" & extra & "]" else: ""))
@@ -241,6 +331,7 @@ proc writeTo(f: Files, t: Tab, name: string) =
     t.doc.path = normalizePath(name)
     if f.saveTab(t):
       addRecentFile(t.doc.path, f.settings.maxRecentFiles, f.settings.sensitivePaths)
+      f.renamed(t)
     else:
       t.doc.path = ""
     return
@@ -253,6 +344,7 @@ proc unsavedNames(tabs: seq[Tab]): string =
   names.join(", ")
 
 proc quit(f: Files) =
+  for t in f.ed.tabs: t.closeJournal()     # a normal exit leaves nothing to recover
   if f.beforeQuit != nil: f.beforeQuit()
   f.ed.running = false
 
@@ -266,6 +358,7 @@ proc closeTab*(f: Files, force = false): bool =
     ed.error("Can't close the last tab (use :q)")
     return false
   if t.info.highlighter != nil: t.info.highlighter.close()
+  t.closeJournal()
   ed.closeTab(ed.activeIndex)
   true
 
@@ -326,13 +419,16 @@ proc exCommand*(f: Files, cmd: string): bool =
     if not fileExists(p):
       try:
         createDir(p.parentDir)
-        writeFile(p, "# Void config: see void/config/settings.py for every setting\n")
+        writeFile(p, "# Void config. Every setting: docs/configuration.md in the Void repository\n" &
+                    "# (https://github.com/cryybash/Void/blob/main/docs/configuration.md)\n")
       except CatchableError as e:
         ed.error("Can't create " & p & ": " & e.msg)
         return
     discard f.openFile(p)
-  of "recover", "rec", "discard":
-    ed.error("The crash journal isn't in the Nim build yet (use the Python Void to recover)")
+  of "recover", "rec":
+    f.recoverCmd(t, discardIt = false)
+  of "discard":
+    f.recoverCmd(t, discardIt = true)
   else:
     if cmd.startsWith("w ") and cmd[2 .. ^1].strip.len > 0:
       f.writeTo(t, cmd[2 .. ^1].strip)
@@ -346,6 +442,7 @@ proc exCommand*(f: Files, cmd: string): bool =
         t.doc.path = normalizePath(name)
         if f.saveTab(t):
           addRecentFile(t.doc.path, f.settings.maxRecentFiles, f.settings.sensitivePaths)
+          f.renamed(t)
         else:
           t.doc.path = old
     else:

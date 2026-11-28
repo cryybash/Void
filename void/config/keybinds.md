@@ -1,5 +1,9 @@
 # Void — Keybind Reference
 
+> The full, up-to-date reference for both builds (including the Nim build's
+> panes, Arwen's review mode and the mouse) is [`docs/keys.md`](../../docs/keys.md).
+> This page covers the Python build.
+
 Void follows Vim: if you know a Vim key, it most likely does the same thing
 here (every Vim behaviour Void has is checked against real Vim). Counts work
 everywhere Vim allows them (`3w`, `2dd`, `5x`, `d2w`, `3.`).

@@ -14,8 +14,9 @@ proc usage() =
 A Vim-style terminal editor (Nim build, """ & Version & """).
 
 Ctrl-A    Arwen's panel: start her / move the focus between the editor and her
-ga / gr   accept / reject the change she proposes at the cursor (gA / gR: all)
-]h / [h   next / previous change to review
+Her changes lock the screen until decided: A accept all, Y accept, r reject,
+          R reject all, S skip, Q quit (rejects the rest); or click the buttons
+Ctrl-T    your shell in a pane;  Ctrl-F  file finder (/ = fuzzy search)
 F9        push-to-talk with Arwen (in the editor and in her panel)
 :arwen TEXT   say something to her;  :arwen hide|restart|voice|wake
 Config: ~/.config/void/config.toml (:config)"""
@@ -41,7 +42,7 @@ proc main() =
   var errors: seq[string]
   let settings = loadSettings(configPath(), errors)
   let a = newApp(settings, errors)
-  a.openArgs(files)
+  a.openArgs(files, splash = true)
   a.start()
   try:
     a.run()

@@ -23,14 +23,18 @@ editors in a published benchmark.
   exception: the crash journal is on by default, like Vim). Clipboard/OSC 52,
   shell, agent and plugins never send buffer text anywhere unasked. Test it.
 - **Never commit or push unless asked.** Tag `v0.3.0-beta.1` (pkg `0.3.0b1`, P3) is pushed;
-  P4 `22ce1e9`, P5 `61c3121` and P6 part 1 `2e03e64` are pushed (2026-11-27). 1.0 at G4.
+  P4 `22ce1e9`, P5 `61c3121`, P6 part 1 `2e03e64`, and P6 part 2 + the session-17
+  audit fixes and docs are pushed (2026-11-27). 1.0 at G4.
 - **The agent is Arwen** (`~/crybash/agents`, the owner's own local coding
   agent; Ollama on this PC with the Qwen3.6-35B-A3B heretic MoE). One Arwen,
   two front doors: Void runs her real REPL in a PTY panel and adds the editor
   over the Void Agent Protocol v2 on her fd 3 (`docs/agent-protocol.md`);
   her edits are hunks the user accepts or rejects. Her repo: the owner
   approved the session-15 additive edits (`void_bridge.py`, hooks in
-  `tools.py`/`arwen.py`; committed there locally at the owner's request);
+  `tools.py`/`arwen.py`; committed + pushed at the owner's request) and the
+  session-16 one (ask-after-reject text in `void_bridge.py` + a test;
+  committed + pushed in session 17 with the owner's own voice/REPL work as a
+  separate commit); another Claude session works on her REPL (`arwen_ui.py`);
   **ask before any other change or commit there**; her tests (`venv/bin/python -m unittest discover tests`)
   and `venv/bin/python -m bench.run --verify` must stay green. Don't start
   the real Arwen unasked (she speaks aloud, uses the GPU). Void never starts
@@ -55,8 +59,8 @@ editors in a published benchmark.
 | P3 | Vim fundamentals (text objects, f/t, %, *, a/A/I, r, J…), clipboard, swap journal, external-change detection, regex search, user keybinds | done |
 | P4 | Nim spike (rope vs piece tree) + agent eval harness → gate G3 | done: spike + `spike/REPORT.md`, **G3 = yes**; eval harness built (`tools/agent_eval/`), not needed now that Arwen is the agent |
 | P5 | Nim core library `voidcore` with the same Document API; Nim conformance runner | **done**, `61c3121` pushed (2026-11-27): rope, changesets, Document, file I/O, widths, motions, text objects, search/replace, highlighter, fuzzy, diff, and the editor mode layer (keymap, operators, registers, Editor); 558/558 conformance cases through the Nim runner; every part differential-tested vs Python; all §2.4 targets hold |
-| P6 | Nim front end, themes, agent panel, switch-over → gate G4 | **in progress** (session 15, part 1 pushed: 2e03e64): `voidcore/src/voidui/` + `src/voidapp.nim` → `bin/void` runs (files, tabs, drawing, themes, external changes, keybinds); next: journal, persistent undo, clipboard, Ctrl-T/Ctrl-F, splash/HUD, bench, packaging (HANDOFF.md §2.1) |
-| P7 | Arwen in Void | **working end to end** (pushed): PTY panel (Ctrl-A), accept/reject review (`buffer/propose`; ga gr gA gR ]h [h), voice keys (F9, `:arwen voice/wake`); her side `void_bridge.py` |
+| P6 | Nim front end, themes, agent panel, switch-over → gate G4 | **nearly done**: part 1 pushed (2e03e64); part 2 (session 16) + audit fixes and docs (session 17) pushed: crash journal, persistent undo, clipboard, Ctrl-T shell, Ctrl-F finder, mouse, HUD, splash, `[colors]`, `bench/editors.py`, `nimble dist` + PKGBUILD. Parity checklist `docs/g4-parity.md`; next: G4 (owner's yes) |
+| P7 | Arwen in Void | **working end to end** (pushed): PTY panel (Ctrl-A), accept/reject review (`buffer/propose`; locks the screen: A Y r R S Q + buttons; after a reject she asks why), voice keys (F9, `:arwen voice/wake`); her side `void_bridge.py` |
 | P8 | IDE features + Python scripting layer (nimpy / JSON-RPC plugins) | |
 | P9 | Unique features the owner picks; then benchmark vs Vim/Neovim/Helix/Kakoune/Micro/nano/Emacs/dte/kibi | |
 
@@ -111,7 +115,10 @@ spike/              P4 throwaway Nim: rope/ (rope + changeset + bench), threads/
 voidcore/src/voidui/ P6 front end (Nim): term (input parser, grid, diff renderer), vt (terminal emulator
                     for programs in a pane), pty (spawn + agent socket on fd 3), config (parsetoml), state,
                     files (file/tab ex commands, external changes), theme, draw (frame, virtual lines),
-                    panel (Arwen's PTY panel + review keys), app (poll loop); src/voidapp.nim = `void`
+                    panel (Arwen's PTY panel + review keys), app (poll loop, layout, mouse),
+                    journal (crash journal), undofile (persistent undo), clipboard, termpane
+                    (Ctrl-T shell), finder (Ctrl-F), hud (HUD + splash); src/voidapp.nim = `void`
+                    (the shell's `void` is a symlink to voidcore/bin/void; `void-py` = Python)
 tools/agent_eval/   eval harness for the local LLM (Python dev tool, not packaged; fake server in tests)
 ```
 
@@ -142,7 +149,7 @@ tools/agent_eval/   eval harness for the local LLM (Python dev tool, not package
   command runs). Idle CPU ≈ 0 (pty test asserts it).
 
 ## Testing
-- `uv run --extra dev pytest -q` → 1110 pass, 3 skipped (~100 s; `test_voidnim_pty.py` runs the Nim
+- `uv run --extra dev pytest -q` → 1157 pass, 3 skipped (~105 s; `test_voidnim_pty.py` runs the Nim
   binary in a pty with `tests/agent_fixtures/fake_agent.py` (~15 s); the 3 exact all-code-point checks need Python 3.14; pty smoke tests ~30 s of it;
   `test_agent_eval.py` ~10 s).
   Fast loop: `--ignore=tests/test_smoke_pty.py`.
@@ -189,11 +196,11 @@ keystroke + frame ~52 µs warm (P2 68 µs cold); 200 edits 8–13 ms; open 100 M
 find-all 2× Vim, regex find-all 3.3× Vim.
 
 ## Immediate next steps (details in HANDOFF.md §2)
-1. P6 continues (HANDOFF.md §2.1): crash journal + persistent undo in Nim,
-   clipboard, Ctrl-T terminal (reuse pty+vt), Ctrl-F finder, splash/HUD,
-   bench, packaging. G4 needs their yes.
-2. Sessions 14–15 are committed and pushed in both repos; commit or push
-   new work only when asked.
+1. HANDOFF.md §2.1: run it with the owner (the real Arwen), then
+   G4 (`docs/g4-parity.md`). G4 needs their yes.
+2. Sessions 14–17 are committed and pushed in both repos. Commit or push
+   only when asked. User docs live in `docs/` (keys, configuration, tips,
+   arwen, privacy, architecture): update them with any user-visible change.
 
 ## Open decisions for the owner
 G4 (later); unique-feature

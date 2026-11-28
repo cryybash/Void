@@ -274,6 +274,37 @@ proc addListener*(d: Document, fn: Listener, bulk: BulkListener = nil): int =
   d.listeners.add ListenerEntry(id: d.nextListener, fn: fn, bulk: bulk)
   d.nextListener
 
+proc restoreHistory*(d: Document, revs: seq[Revision], currentId: int) =
+  ## Replace the undo tree with one read back from disk (persistent undo):
+  ## `revs[i].id == i`, `revs[0]` is the root (`parentId == -1`), every
+  ## other revision's parent comes before it and lists it in `childIds`;
+  ## `currentId` is the revision whose text the document holds now (it is
+  ## marked saved). Raises ValueError (and changes nothing) if the tree
+  ## doesn't hold together. Only for a document with no open transaction.
+  if d.txn != nil: raise newException(ValueError, "a change is in progress")
+  if revs.len == 0 or currentId notin 0 ..< revs.len:
+    raise newException(ValueError, "broken history")
+  for i, r in revs:
+    if r.isNil or r.id != i: raise newException(ValueError, "broken history")
+    if i == 0:
+      if r.parentId != -1: raise newException(ValueError, "broken history")
+    elif r.parentId notin 0 ..< i or i notin revs[r.parentId].childIds:
+      raise newException(ValueError, "broken history")
+    if r.edits.len != r.inverse.len: raise newException(ValueError, "broken history")
+    for c in r.childIds:
+      if c notin 1 ..< revs.len or revs[c].parentId != i:
+        raise newException(ValueError, "broken history")
+    if r.redoId != -1 and r.redoId notin r.childIds:
+      raise newException(ValueError, "broken history")
+  d.revs.clear()
+  for r in revs:
+    r.depth = if r.parentId < 0: 0 else: revs[r.parentId].depth + 1
+    d.revs[r.id] = r
+  d.root = revs[0]
+  d.current = revs[currentId]
+  d.savedRev = currentId
+  d.nextId = revs.high
+
 proc removeListener*(d: Document, id: int) =
   for i, l in d.listeners:
     if l.id == id:

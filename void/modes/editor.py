@@ -448,6 +448,8 @@ class Editor:
             tab.recover_file = found[1]
             messages.error(f'"{tab.display_path}": unsaved changes from a crash were found. '
                            ":recover restores them, :discard deletes them")
+            if len(found) > 2:
+                messages.error(f"Changes from an earlier crash were kept in {found[2]}")
         tab.journal = swap.Journal(tab.doc, settings["swap_max_mb"] * 1024 * 1024,
                                    disk=tab.disk)
 

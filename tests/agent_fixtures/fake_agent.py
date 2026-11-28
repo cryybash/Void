@@ -52,4 +52,4 @@ for line in sock.makefile("rb"):
     elif meth is None and m.get("id", 0) >= 100:
         r = m.get("result") or {}
         print(f"RESULT accepted={r.get('accepted')} rejected={r.get('rejected')} "
-              f"saved={r.get('saved')}", flush=True)
+              f"saved={r.get('saved')} note={'yes' if r.get('note') else 'no'}", flush=True)

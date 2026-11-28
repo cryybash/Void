@@ -91,7 +91,7 @@ ends (Vim's visual area), or `null`.
 |---|---|---|
 | `void/getState` | `{}` | `void/state` fields + `docs: [Meta]` + `agent: {model, local, allowRemote}` |
 | `buffer/read` | `{doc, start?, end?}` (rows, end excluded) | `{version, start, end, total, lines, truncated}` (100 000 lines max) |
-| `buffer/propose` | `{doc \| path, text, baseVersion?, label?}` | when the user has decided: `{accepted, rejected, stale, hunks, saved, version, closed?}` |
+| `buffer/propose` | `{doc \| path, text, baseVersion?, label?}` | when the user has decided: `{accepted, rejected, stale, hunks, saved, version, closed?, note?}` |
 | `buffer/edit` | `{doc, baseVersion, edits: [{start, end?, text}], label?}` | `{version}` (applied at once: no review) |
 | `editor/ex` | `{command}` | `{mode, messages: [{kind, text}], pager?, quitBlocked?}` |
 | `editor/keys` | `{keys}` (Vim notation) | same as `editor/ex` |
@@ -106,15 +106,27 @@ created on save). Void diffs it against the buffer (patience diff) into
 hunks and shows them inline: old lines struck through, new lines below them.
 Nothing changes until the user decides:
 
-- `ga` / `gr`: accept / reject the hunk at the cursor; `gA` / `gR`: all of them
-  in this buffer; `]h` / `[h`: next / previous hunk; `:accept[!]`,
-  `:reject[!]`, `:hunks` (list).
+- **Review mode locks the screen** (as soon as the editor is idle; never in
+  the middle of the user's typing): only the review keys and the buttons on
+  the review bar work, everything else is ignored; the wheel and
+  PageUp/PageDown scroll so the change can be read. Keys: `A` accept all,
+  `Y` accept the current hunk, `r` reject it, `R` reject all, `S` skip to
+  the next hunk, `Q` close the review (rejects what is left). The lock ends
+  when nothing is left to decide. (`:accept[!]`, `:reject[!]`, `:hunks`
+  remain as ex commands.)
 - An accepted hunk is one undo step tagged `agent:arwen` (`u` undoes it).
 - Hunks follow the user's own edits (anchors). If the user changes the lines
   under a hunk, it becomes **stale** and can't be applied.
 - **The answer comes when every hunk is decided** (or the buffer is closed:
   `closed` says why). `hunks: [{index, status, old, new}]`, status `accepted`,
   `rejected` or `stale`.
+- `note` (when anything was rejected, stale or closed): an instruction for
+  the agent, to put in its tool result as it is. After a rejection or a
+  stale hunk (`AfterRejectNote`): stop, don't write or propose code again
+  now, ask the user why they rejected it and what they want instead, and
+  wait for the answer. When the buffer was closed (or Void quit) before the
+  user decided (`AfterCloseNote`): nothing was applied and nobody rejected
+  it; don't redo it unasked, ask whether they still want it.
 - `saved`: once everything is decided, Void writes the file if any hunk was
   accepted **and** the buffer had no unsaved changes of the user's when the
   proposal came (`[agent] save_accepted`). Otherwise the accepted changes

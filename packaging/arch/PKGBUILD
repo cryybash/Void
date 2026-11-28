@@ -1,0 +1,31 @@
+# Arch package for the Nim build of Void, from the static tarball that
+# `cd voidcore && nimble dist` makes (Arch's own nim package is 2.4.x; Void
+# pins Nim 2.2.x, so the package is built from the release tarball instead).
+#
+#   cd voidcore && nimble dist
+#   cd ../packaging/arch && cp ../../voidcore/dist/void-*.tar.gz . && updpkgsums && makepkg -si
+#
+# Installs /usr/bin/void. Nothing in it phones home; state lives in
+# $XDG_STATE_HOME/void (owner-only).
+
+pkgname=void-editor-bin
+_ver=0.4.0-dev
+pkgver=${_ver//-/.}
+pkgrel=1
+pkgdesc="Vim-style terminal editor with a local coding agent panel (Nim build)"
+arch=('x86_64')
+license=('Apache-2.0')
+provides=('void-editor')
+conflicts=('void-editor')
+options=('!strip' '!debug')
+source=("void-${_ver}-linux-x86_64.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cd "void-${_ver}-linux-x86_64"
+  install -Dm755 void "$pkgdir/usr/bin/void"
+  install -Dm644 LICENSE.txt "$pkgdir/usr/share/licenses/$pkgname/LICENSE.txt"
+  install -Dm644 NOTICE "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 agent-protocol.md "$pkgdir/usr/share/doc/$pkgname/agent-protocol.md"
+}
