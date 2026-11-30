@@ -41,6 +41,10 @@ type
     rect*: Rect               ## where the panel was last drawn
     note*: string             ## why she isn't running (shown in the panel)
     exitShown: bool
+    paneHook*: proc (): JsonNode {.closure.}         ## panes for void/state
+    termHook*: proc (action: string): string {.closure.}  ## editor/term
+    onShow*: proc () {.closure.}     ## a buffer was opened/shown: leave the splash
+    lastHookError: string
 
 const ToggleKey* = "\x01"    ## Ctrl-A
 
@@ -69,10 +73,19 @@ proc wantsWrite*(p: AgentPanel): seq[cint] =
     if p.ptyOut.len > 0 and p.child.master >= 0: result.add p.child.master
     if p.sideOut.len > 0 and p.child.side >= 0: result.add p.child.side
 
+proc reportHookError(p: AgentPanel, e: ref CatchableError) =
+  if p.host != nil: p.host.logEvent("error", "void bridge: " & e.msg)
+  if e.msg != p.lastHookError:          # once per distinct problem, on the status line
+    p.lastHookError = e.msg
+    p.ed.error("Arwen bridge: " & e.msg)
+
 proc flushOut*(p: AgentPanel) =
   ## Hand the host's messages to her and write what is queued.
   if p.host != nil:
-    p.host.flush()
+    try:
+      p.host.flush()
+    except CatchableError as e:          # never let a hook take the editor down
+      p.reportHookError(e)
     for line in p.host.outbox:
       p.sideOut.add line
       p.sideOut.add '\n'
@@ -92,11 +105,37 @@ proc attachHost*(p: AgentPanel, h: AgentHost) =
   let panel = p
   p.host.openHook = proc (path: string): Document =
     let t = panel.files.openFile(path)
-    if t == nil: nil else: t.doc
+    if t == nil: nil
+    else:
+      if panel.onShow != nil: panel.onShow()
+      t.doc
   p.host.saveHook = proc (d: Document): bool =
     for t in panel.ed.tabs:
       if t.doc == d: return panel.files.saveTab(t)
     false
+  p.host.openNewHook = proc (path: string): Document =
+    ## open a file (or a blank buffer) in a new tab, for `editor/open`
+    if path.len == 0:
+      let t = panel.files.newFileTab()
+      panel.ed.openTab(t)
+      if panel.onShow != nil: panel.onShow()
+      return t.doc
+    let t = panel.files.openFileNew(path)
+    if t == nil: nil
+    else:
+      if panel.onShow != nil: panel.onShow()
+      t.doc
+  p.host.saveAsHook = proc (d: Document, path: string, force: bool): bool =
+    for t in panel.ed.tabs:
+      if t.doc == d: return panel.files.saveAs(t, path)
+    false
+  p.host.closeHook = proc (index: int, force: bool): (bool, string) =
+    panel.files.closeTabAt(index, force)
+  p.host.termHook = proc (action: string): string =
+    if panel.termHook == nil: "this editor has no terminal pane"
+    else: panel.termHook(action)
+  p.host.paneHook = proc (): JsonNode =
+    if panel.paneHook == nil: newJObject() else: panel.paneHook()
   p.host.onProposal = proc (pr: Proposal) =
     # show it: switch to the buffer and put the cursor on the first hunk
     for i, t in panel.ed.tabs:
@@ -187,7 +226,10 @@ proc readable*(p: AgentPanel, fd: cint): bool =
       let line = p.sideIn[0 ..< nl]
       p.sideIn = p.sideIn[nl + 1 .. ^1]
       if p.host != nil:
-        p.host.receive(line)
+        try:
+          p.host.receive(line)
+        except CatchableError as e:      # a bad request must not crash Void
+          p.reportHookError(e)
         changed = true
     if p.sideIn.len > 16 * 1024 * 1024:   # a line that never ends: drop it
       p.sideIn.setLen 0

@@ -302,6 +302,71 @@ def test_agent_voice_keys_and_exit(session, tmp_path):
     assert s.wait_exit() == 0
 
 
+def test_agent_opens_a_tab_and_sees_manual_tabs(session, tmp_path):
+    f = tmp_path / "start.txt"
+    f.write_text("start\n")
+    s = session(str(f), config=_agent_config(), cols=120,
+                env={"FAKE_AGENT_OPEN": "made_by_arwen.py", "FAKE_AGENT_TABS": "1"})
+    assert s.until("-- NORMAL --")
+    s.keys("\x01")
+    assert s.until("OPENING made_by_arwen.py")
+    assert s.until("EDITORRESULT 700")               # editor/open answered
+    assert s.until("made_by_arwen.py")               # its tab is in the tab bar
+    assert s.until("TABS 2")                         # she sees the new tab
+    s.keys("\x01")                                   # back to the editor
+    s.keys(":e second.txt\r")                        # the user opens another tab
+    assert s.until("TABS 3")                         # and she sees that too
+    s.keys(":q\r")
+    assert s.wait_exit() == 0
+
+
+def test_agent_opens_a_tab_from_the_start_screen(session, tmp_path):
+    s = session(config=_agent_config(), cols=120,
+                env={"FAKE_AGENT_OPEN": "from_splash.py"})
+    assert s.until("A terminal text editor")        # the splash
+    s.keys("\x01")
+    assert s.until("OPENING from_splash.py")
+    assert s.until("EDITORRESULT 700")
+    assert s.until("from_splash.py")                 # the tab replaced the splash
+    assert s.until("-- NORMAL --")
+    s.keys("\x01")                                   # back to the editor
+    s.keys(":q\r")
+    assert s.wait_exit() == 0
+
+
+def test_agent_saves_a_tab_as_a_path(session, tmp_path):
+    start = tmp_path / "s.txt"
+    start.write_text("start\n")
+    target = tmp_path / "out" / "copy.md"
+    target.parent.mkdir()
+    s = session(str(start), config=_agent_config(), cols=120,
+                env={"FAKE_AGENT_OPEN": "work.py", "FAKE_AGENT_SAVE": str(target)})
+    assert s.until("-- NORMAL --")
+    s.keys("\x01")
+    assert s.until("EDITORRESULT 700")
+    assert s.until("SAVED True", timeout=8.0)        # editor/save answered
+    assert target.read_text().strip() == "saved by arwen"
+    s.keys("\x01")                                   # back to the editor
+    s.keys(":q\r")
+    assert s.wait_exit() == 0
+
+
+def test_agent_opens_the_terminal(session, tmp_path):
+    f = tmp_path / "t.txt"
+    f.write_text("x\n")
+    s = session(str(f), config=_agent_config(), cols=120,
+                env={"SHELL": "/bin/sh", "PS1": "$ ", "ENV": "",
+                     "FAKE_AGENT_TERM": "show"})
+    assert s.until("-- NORMAL --")
+    s.keys("\x01")
+    assert s.until("TERM show")
+    assert s.until("EDITORRESULT 701")
+    assert s.until("Terminal · sh")
+    s.keys("\x14")                                   # Ctrl-T hides it again
+    s.keys(":q\r")
+    assert s.wait_exit() == 0
+
+
 def test_agent_missing_command_is_reported(session, tmp_path):
     s = session(config='[agent]\ncommand = "/nonexistent/arwen"\n', cols=120)
     s.keys("\x01")

@@ -186,6 +186,15 @@ proc openFile*(f: Files, path: string): Tab =
   f.attachJournal(t)
   t
 
+proc openFileNew*(f: Files, path: string): Tab =
+  ## Open `path` in a new tab even when the file is already open (nil: failed).
+  let t = f.loadTab(path)
+  if t == nil: return nil
+  f.ed.openTab(t)
+  f.loadUndo(t)
+  f.attachJournal(t)
+  t
+
 # -- external changes ---------------------------------------------------------------
 
 proc sameAsBuffer(f: Files, t: Tab): bool =
@@ -324,6 +333,28 @@ proc saveTab*(f: Files, t: Tab, force = false): bool =
               (if extra.len > 0: " [" & extra & "]" else: ""))
   true
 
+proc saveAs*(f: Files, t: Tab, name: string): bool =
+  ## Save the buffer as `name`; the tab takes that path (Vim's :saveas).
+  let full = normalizePath(name)
+  if full.len == 0:
+    f.ed.error("No file name")
+    return false
+  let old = t.doc.path
+  t.doc.path = full
+  if not f.writeFile(full, t.doc):
+    t.doc.path = old
+    return false
+  t.info.disk = fileSignature(full)
+  t.doc.markSaved()
+  t.journalSaved()
+  f.saveUndo(t)
+  addRecentFile(full, f.settings.maxRecentFiles, f.settings.sensitivePaths)
+  f.renamed(t)
+  let extra = t.doc.fmt.describe()
+  f.ed.notify("\"" & full & "\" written, " & $t.doc.len & "L" &
+              (if extra.len > 0: " [" & extra & "]" else: ""))
+  true
+
 proc writeTo(f: Files, t: Tab, name: string) =
   ## :w NAME. An unnamed buffer takes the name; otherwise a copy is written
   ## and the buffer keeps its own file and modified state (Vim).
@@ -348,19 +379,23 @@ proc quit(f: Files) =
   if f.beforeQuit != nil: f.beforeQuit()
   f.ed.running = false
 
-proc closeTab*(f: Files, force = false): bool =
+proc closeTabAt*(f: Files, index: int, force = false): (bool, string) =
+  ## Close tab `index` (the agent's editor/tab). (closed, why not).
   let ed = f.ed
-  let t = ed.activeTab
+  if index notin 0 ..< ed.tabs.len: return (false, "no such tab")
+  let t = ed.tabs[index]
+  if ed.tabs.len <= 1: return (false, "the last tab can't be closed (use :q)")
   if t.doc.modified and not force:
-    ed.error("\"" & t.displayPath & "\" has unsaved changes (add ! to override)")
-    return false
-  if ed.tabs.len <= 1:
-    ed.error("Can't close the last tab (use :q)")
-    return false
+    return (false, "\"" & t.displayPath & "\" has unsaved changes (add ! to override)")
   if t.info.highlighter != nil: t.info.highlighter.close()
   t.closeJournal()
-  ed.closeTab(ed.activeIndex)
-  true
+  ed.closeTab(index)
+  (true, "")
+
+proc closeTab*(f: Files, force = false): bool =
+  let (ok, why) = f.closeTabAt(f.ed.activeIndex, force)
+  if not ok: f.ed.error(why)
+  ok
 
 proc modifiedTabs(f: Files): seq[Tab] =
   for t in f.ed.tabs:
@@ -404,6 +439,8 @@ proc exCommand*(f: Files, cmd: string): bool =
         f.quit()
   of "tabc", "tabclose", "tabc!", "tabclose!":
     discard f.closeTab(force = cmd.endsWith("!"))
+  of "tabnew", "tabnew!":
+    f.ed.openTab(f.newFileTab())       # a blank [No Name] tab
   of "e", "edit", "e!", "edit!":
     if t.isUnnamed:
       ed.error("No file name")
@@ -432,7 +469,10 @@ proc exCommand*(f: Files, cmd: string): bool =
   else:
     if cmd.startsWith("w ") and cmd[2 .. ^1].strip.len > 0:
       f.writeTo(t, cmd[2 .. ^1].strip)
-    elif cmd.startsWith("e ") or cmd.startsWith("tabnew ") or cmd.startsWith("edit "):
+    elif cmd.startsWith("tabnew "):
+      let path = cmd.split(' ', 1)[1].strip
+      if path.len > 0: discard f.openFileNew(path)
+    elif cmd.startsWith("e ") or cmd.startsWith("edit "):
       let path = cmd.split(' ', 1)[1].strip
       if path.len > 0: discard f.openFile(path)
     elif cmd.startsWith("saveas "):

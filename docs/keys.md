@@ -281,7 +281,8 @@ In the prompt: `<BS>` deletes (and cancels when the prompt is empty),
 | `:q` / `:q!` | Quit (refuses with unsaved changes) / quit and discard them |
 | `:wq` `:x` | Write and quit (`:x` writes only if modified) |
 | `:qa` `:wa` `:wqa` (`:xa`) | Quit / write / write and quit, all tabs |
-| `:e NAME` `:tabnew NAME` | Open a file in a new tab (or switch to it if open) |
+| `:e NAME` | Open a file (or switch to it if open) |
+| `:tabnew` / `:tabnew NAME` | New blank tab / new tab with NAME (always a new tab) |
 | `:e` / `:e!` | Reload the file / reload and discard changes (undoable) |
 | `:tabn` `:tabp` | Next / previous tab |
 | `:tabc` / `:tabc!` | Close the tab / close it discarding changes |
@@ -388,6 +389,11 @@ your buffers.
 | Anything else | Goes to her program, exactly as typed (including `<C-c>` to interrupt her) |
 
 Click inside the panel to focus it, or in the text to go back to the editor.
+
+Ask her to open a file or a new tab, switch tabs, save a tab's file to a path
+you name, or show the terminal: while she runs inside Void she has editor
+tools for exactly that (see [arwen.md](arwen.md#driving-the-editor)). Her
+text edits still wait for your review.
 
 ### Review mode
 

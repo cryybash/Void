@@ -130,8 +130,18 @@ type
     nextProposal: int
     openHook*: proc (path: string): Document {.closure.}
       ## open (or switch to) a file for a proposal; nil: refuse paths
+    openNewHook*: proc (path: string): Document {.closure.}
+      ## open a file (or, with "", a blank buffer) in a new tab; nil: refused
     saveHook*: proc (d: Document): bool {.closure.}
       ## write a buffer whose hunks were accepted; false: it failed
+    saveAsHook*: proc (d: Document, path: string, force: bool): bool {.closure.}
+      ## save a buffer as another path (the tab takes it); false: failed
+    closeHook*: proc (index: int, force: bool): (bool, string) {.closure.}
+      ## close tab `index`: (closed, why not)
+    termHook*: proc (action: string): string {.closure.}
+      ## "show" / "hide" / "toggle" / "stop" the terminal pane; "" = done
+    paneHook*: proc (): JsonNode {.closure.}
+      ## front-end panes for `void/state` ("panes": panel, terminal)
     onProposal*: proc (p: Proposal) {.closure.}   ## a new proposal arrived (show it)
 
 func defaultSensitivePaths*(): seq[string] =
@@ -249,6 +259,10 @@ proc log(h: AgentHost, kind, text: string) =
   if h.transcript.len > h.settings.maxTranscript:
     h.transcript.delete(0 ..< h.transcript.len - h.settings.maxTranscript)
 
+proc logEvent*(h: AgentHost, kind, text: string) =
+  ## Record a line for the agent panel (the front end reports hook errors).
+  h.log(kind, text)
+
 func posJson(p: Pos): JsonNode = %*[p.row, p.col]
 
 proc parsePos(n: JsonNode): Option[Pos] =
@@ -342,12 +356,25 @@ proc selectionJson(h: AgentHost, withText: bool): JsonNode =
         d.getText(d.clamp((r1, c1)), d.clamp((r2, c2 + 1)))
     result["text"] = %text
 
+proc pendingCount*(h: AgentHost): int
+
 proc statePayload(h: AgentHost): JsonNode =
   let ed = h.ed
-  result = %*{"mode": $ed.mode, "activeDoc": newJNull(), "cursor": newJNull(), "selection": newJNull(),
-              "modified": newJArray()}
+  result = %*{"mode": $ed.mode, "activeDoc": newJNull(), "cursor": newJNull(),
+              "selection": newJNull(), "modified": newJArray(),
+              "tabs": newJArray(), "activeTab": newJNull(), "pending": %h.pendingCount}
   for ds in h.docs:
     if ds.doc.modified: result["modified"].add %ds.id
+  for t in ed.tabs:
+    let ds = h.stateOf(t.doc)
+    result["tabs"].add(if ds == nil: newJNull() else: %ds.id)
+  if ed.tabs.len > 0: result["activeTab"] = %ed.activeIndex
+  if h.paneHook != nil:                  # the front end's panes, when it has a UI
+    try:
+      let panes = h.paneHook()
+      if panes != nil and panes.kind == JObject: result["panes"] = panes
+    except CatchableError:
+      discard
   if ed.tabs.len == 0: return
   let ds = h.stateOf(ed.doc)
   if ds != nil: result["activeDoc"] = %ds.id
@@ -532,6 +559,169 @@ proc handleRead(h: AgentHost, id, params: JsonNode) =
   for r in first ..< last: lines.add %d[r]
   h.respond(id, %*{"version": ds.version, "start": first, "end": last, "total": d.len,
                    "lines": lines, "truncated": truncated})
+
+# ------------------------------------------------------------------ editor control
+
+proc tabIds(h: AgentHost): JsonNode =
+  result = newJArray()
+  for t in h.ed.tabs:
+    let ds = h.stateOf(t.doc)
+    result.add(if ds == nil: newJNull() else: %ds.id)
+
+proc samePath(a, b: string): bool =
+  if a.len == 0 or b.len == 0: return false
+  let na = normalizedPath(absolutePath(expandTilde(a)))
+  let nb = normalizedPath(absolutePath(expandTilde(b)))
+  if na == nb: return true
+  try: sameFile(a, b)
+  except OSError: false
+
+proc openTarget(h: AgentHost, path: string, newTab: bool): Document =
+  ## Open `path` ("" = a blank buffer) and return its Document; nil: failed.
+  if path.len == 0:
+    if h.openNewHook == nil: return nil
+    return h.openNewHook("")
+  h.sync()                             # existing tabs are known: reuse them
+  if not newTab and h.ed.tabs.len > 0:
+    for i, t in h.ed.tabs:
+      if samePath(t.doc.path, path):
+        h.ed.goToTab(i)
+        return t.doc
+  if newTab or h.ed.tabs.len == 0:
+    if h.openNewHook == nil: return nil
+    return h.openNewHook(path)
+  if h.openHook == nil: return nil
+  h.openHook(path)
+
+proc handleOpen(h: AgentHost, id, params: JsonNode): bool =
+  ## editor/open {path?, newTab?}: open a file (or a blank buffer) in a tab.
+  if id == nil:
+    h.respondError(id, ErrInvalidRequest, "editor/open is a request"); return true
+  let path = params{"path"}.getStr.strip
+  let newTab = params{"newTab"}.getBool(false)
+  if path.len == 0 and not newTab:
+    h.respondError(id, ErrInvalidParams, "path or newTab"); return true
+  if path.len > 0 and isSensitive(path, h.settings.sensitivePaths):
+    h.respondError(id, ErrForbidden, "sensitive path: Void doesn't open it for the agent")
+    return true
+  if not h.ed.idle: return false
+  let before = h.ed.tabs.len
+  let d = h.openTarget(path, newTab or path.len == 0)
+  if d == nil:
+    h.respondError(id, ErrInvalidParams,
+                   "can't open " & (if path.len == 0: "a new tab" else: path))
+    return true
+  h.sync()
+  let ds = h.stateOf(d)
+  if ds == nil:
+    h.respondError(id, ErrUnknownDoc, "the buffer is not open"); return true
+  h.respond(id, %*{"opened": h.ed.tabs.len > before, "doc": ds.meta,
+                   "activeDoc": ds.id, "tabs": h.tabIds})
+  true
+
+proc handleTab(h: AgentHost, id, params: JsonNode): bool =
+  ## editor/tab {action: new|next|prev|close|select, path?, doc?, index?, force?}
+  if id == nil:
+    h.respondError(id, ErrInvalidRequest, "editor/tab is a request"); return true
+  let action = params{"action"}.getStr("new")
+  if action == "new":
+    var p = %*{"newTab": true}
+    if params{"path"} != nil and params{"path"}.kind == JString:
+      p["path"] = params{"path"}
+    return h.handleOpen(id, p)
+  if not h.ed.idle: return false
+  var ok = true
+  var note = ""
+  case action
+  of "next":
+    if h.ed.tabs.len > 1: h.ed.nextTab()
+    else: (ok, note) = (false, "there is only one tab")
+  of "prev":
+    if h.ed.tabs.len > 1: h.ed.prevTab()
+    else: (ok, note) = (false, "there is only one tab")
+  of "close":
+    if h.ed.tabs.len <= 1:
+      (ok, note) = (false, "the last tab can't be closed (use :q)")
+    elif h.closeHook == nil:
+      h.respondError(id, ErrForbidden, "this editor can't close tabs for the agent")
+      return true
+    else:
+      (ok, note) = h.closeHook(h.ed.activeIndex, params{"force"}.getBool(false))
+  of "select":
+    var idx = -1
+    let indexN = params{"index"}
+    if indexN != nil and indexN.kind == JInt:
+      idx = indexN.getInt
+    elif params{"doc"} != nil:
+      let ds = h.docById(params{"doc"})
+      if ds != nil:
+        for i, t in h.ed.tabs:
+          if t.doc == ds.doc: idx = i; break
+    elif params{"path"}.getStr.len > 0:
+      let path = params{"path"}.getStr
+      for i, t in h.ed.tabs:
+        if samePath(t.doc.path, path): idx = i; break
+    if idx in 0 ..< h.ed.tabs.len: h.ed.goToTab(idx)
+    else: (ok, note) = (false, "no such tab")
+  else:
+    h.respondError(id, ErrInvalidParams, "action: new|next|prev|close|select")
+    return true
+  h.sync()
+  let ds = if h.ed.tabs.len > 0: h.stateOf(h.ed.doc) else: nil
+  var res = newJObject()
+  res["ok"] = %ok
+  res["activeDoc"] = if ds == nil: newJNull() else: %ds.id
+  res["tabs"] = h.tabIds
+  if note.len > 0: res["note"] = %note
+  h.respond(id, res)
+  true
+
+proc handleSave(h: AgentHost, id, params: JsonNode): bool =
+  ## editor/save {path?, doc?, force?}: write a buffer (as a new path when
+  ## `path` is given; the tab takes it).
+  if id == nil:
+    h.respondError(id, ErrInvalidRequest, "editor/save is a request"); return true
+  var ds: DocState
+  if params{"doc"} != nil: ds = h.docById(params{"doc"})
+  elif h.ed.tabs.len > 0: ds = h.stateOf(h.ed.doc)
+  if ds == nil:
+    h.respondError(id, ErrUnknownDoc, "no such buffer"); return true
+  if ds.access == acNone:
+    h.respondError(id, ErrForbidden, "buffer text is withheld: " & ds.reason); return true
+  let path = params{"path"}.getStr.strip
+  if path.len > 0 and isSensitive(path, h.settings.sensitivePaths):
+    h.respondError(id, ErrForbidden, "sensitive path: Void doesn't write it for the agent")
+    return true
+  if not h.ed.idle or ds.doc.inTransaction: return false
+  var saved = false
+  if path.len > 0:
+    if h.saveAsHook == nil:
+      h.respondError(id, ErrForbidden, "this editor can't save as a new path for the agent")
+      return true
+    saved = h.saveAsHook(ds.doc, path, params{"force"}.getBool(false))
+  else:
+    if h.saveHook == nil:
+      h.respondError(id, ErrForbidden, "this editor can't save for the agent"); return true
+    saved = h.saveHook(ds.doc)
+  h.sync()
+  var res = newJObject()
+  res["saved"] = %saved
+  res["doc"] = ds.meta
+  res["path"] = %ds.doc.path
+  if not saved: res["note"] = %"the save failed (Void says why on its message line)"
+  h.respond(id, res)
+  true
+
+proc handleTerm(h: AgentHost, id, params: JsonNode) =
+  ## editor/term {action}: show / hide / toggle / stop the shell pane.
+  if h.termHook == nil:
+    h.respondError(id, ErrForbidden, "this editor has no terminal pane"); return
+  let action = params{"action"}.getStr("toggle")
+  var note = ""
+  try: note = h.termHook(action)
+  except CatchableError as e: note = e.msg
+  h.sync()
+  h.respond(id, %*{"ok": note.len == 0, "action": action, "note": note})
 
 # ------------------------------------------------------------------ review (accept / reject)
 
@@ -808,6 +998,14 @@ proc dispatch(h: AgentHost, msg: JsonNode): bool =
     return h.handleEdit(id, params)
   of "buffer/propose":
     return h.handlePropose(id, params)
+  of "editor/open":
+    return h.handleOpen(id, params)
+  of "editor/tab":
+    return h.handleTab(id, params)
+  of "editor/save":
+    return h.handleSave(id, params)
+  of "editor/term":
+    h.handleTerm(id, params)
   of "editor/ex":
     if not h.settings.allowEx:
       h.respondError(id, ErrForbidden, "editor/ex is turned off"); return true
@@ -816,7 +1014,10 @@ proc dispatch(h: AgentHost, msg: JsonNode): bool =
       h.respondError(id, ErrInvalidParams, "command: an ex command"); return true
     if exName(cmd) in QuitCommands:
       h.respondError(id, ErrForbidden, "the agent can't quit Void"); return true
-    if ed.tabs.len == 0 or not ed.idle: return false
+    if ed.tabs.len == 0:
+      h.respondError(id, ErrForbidden, "no buffer is open (use editor/open first)")
+      return true
+    if not ed.idle: return false
     let res = h.runAsAgent(proc () = ed.runCommand(cmd))
     h.sync()
     h.respond(id, res)
@@ -830,7 +1031,10 @@ proc dispatch(h: AgentHost, msg: JsonNode): bool =
       h.respondError(id, ErrInvalidParams, e.msg); return true
     if keys.len == 0:
       h.respondError(id, ErrInvalidParams, "keys: Vim key notation"); return true
-    if ed.tabs.len == 0 or not ed.idle: return false
+    if ed.tabs.len == 0:
+      h.respondError(id, ErrForbidden, "no buffer is open (use editor/open first)")
+      return true
+    if not ed.idle: return false
     let res = h.runAsAgent(proc () =
       for k in keys:
         if ed.running: ed.handleKey(k))
@@ -966,9 +1170,11 @@ proc newAgentHost*(ed: Editor, settings = defaultAgentSettings(),
     "privacy": {"allowRemote": settings.allowRemote,
                 "sensitivePaths": settings.sensitivePaths},
     "capabilities": {"methods": ["void/getState", "buffer/read", "buffer/edit",
-                                 "buffer/propose", "editor/ex", "editor/keys",
-                                 "editor/focus", "editor/notify", "agent/output",
-                                 "agent/status", "agent/model", "agent/confirm"],
+                                 "buffer/propose", "editor/open", "editor/tab",
+                                 "editor/save", "editor/term", "editor/ex",
+                                 "editor/keys", "editor/focus", "editor/notify",
+                                 "agent/output", "agent/status", "agent/model",
+                                 "agent/confirm"],
                      "keys": settings.allowKeys, "ex": settings.allowEx,
                      "review": settings.review}})
 

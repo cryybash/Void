@@ -41,13 +41,40 @@ doesn't speak the protocol it is simply a terminal program there.
 ## What she sees
 
 While connected, Void mirrors to her the open buffers (including unsaved
-text), which one is active, where your cursor and selection are, and the
-mode you're in. Void decides what she may see:
+text), which one is active, where your cursor and selection are, the mode
+you're in, the open tabs in order, and whether the terminal pane is showing
+or running. So when you open a tab, switch tabs or open the terminal
+yourself, she notices. Void decides what she may see:
 
 - Only while her model is **local**. A model she reports as not local gets no
   buffer text unless you set `[agent] allow_remote = true`.
 - Never a file matching `sensitive_paths`, never a buffer larger than
   `[agent] max_sync_bytes`.
+
+## Driving the editor
+
+When you ask her to, Arwen can work the editor the way you would:
+
+- **Open a file in a new tab** (or switch to it): `open_file`, `new_tab`.
+- **Switch between tabs**: `switch_tab` (`next`, `prev`, a tab number, a
+  path or a file name).
+- **Close a tab**: `close_tab` (refuses a buffer with unsaved changes unless
+  you tell her to force it).
+- **Save a tab's file wherever you want**: `save_file` with a path is Save
+  As — the file is written there and the tab takes that path; without a path
+  it saves the tab's own file. `save_file(tab=...)` picks a specific tab, so
+  a C++ file and a Markdown file in different tabs are saved separately.
+- **Show/hide the terminal**: `open_terminal` (show, hide, toggle, stop).
+- **Any ex command**: `run_editor_command` (`tabnew notes.md`, `tabn`, `w`,
+  a substitute, …).
+
+Her file edits are still the review flow below: opening a tab is immediate,
+but changing text in it is a proposal you accept or reject. To run a file
+from a directory you name, she saves it first and uses `run_file` or
+`run_shell(cwd=...)`; she is told not to run a buffer with unsaved changes.
+
+Opening a file, a tab or the terminal for her is never a change to your
+files; only accepted edits and explicit saves write anything.
 
 ## Reviewing her changes
 
@@ -92,9 +119,13 @@ Prefer to decide later? Review mode can also be driven by ex commands:
 ## Limits on what she can do
 
 - Her edits are always proposals (with `review` on).
-- She can send keys and run ex commands (`[agent] keys`, `[agent] ex`) but
-  can never quit Void; those run as one undo step tagged as hers.
-- She can't see or touch the shell pane.
+- She can open and switch tabs, save a tab as a path you name, show the
+  terminal, and send keys or ex commands (`[agent] keys`, `[agent] ex`), but
+  she can never quit Void; editor commands run as one undo step tagged as
+  hers.
+- She can see whether the terminal pane is open, and open/close it, but the
+  shell itself gets no buffer text and no agent socket, and she can't type
+  into it: you do.
 
 ## Troubleshooting
 

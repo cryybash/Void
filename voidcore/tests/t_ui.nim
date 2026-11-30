@@ -115,6 +115,15 @@ suite "files and tabs":
     check a.ed.tabs.len == 1
     a.feed(":tabc<CR>")
     check "last tab" in a.ed.lastMessage
+  test ":tabnew opens a blank tab; :tabnew FILE always a new tab":
+    let a = newTestApp()
+    let p = tmp / "t1.txt"
+    writeFile(p, "one\n")
+    a.openArgs(@[p])
+    a.feed(":tabnew<CR>")
+    check a.ed.tabs.len == 2 and a.ed.doc.path == ""
+    a.feed(":tabnew " & p & "<CR>")
+    check a.ed.tabs.len == 3 and a.ed.doc.path.endsWith("t1.txt")
   test "a file changed on disk: autoread when clean, a prompt when modified":
     let a = newTestApp()
     let p = tmp / "ext.txt"

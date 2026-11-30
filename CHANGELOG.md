@@ -5,6 +5,32 @@ Every section below is committed (tagged up to `v0.3.0-beta.1`). The
 audit fixes and documentation after it). The working Python v0.2.0 is preserved as tag
 `python-baseline-v0.2.0`, branch `python-legacy` and a wheel in `dist/baseline/`.
 
+## Unreleased — Arwen drives the editor (tabs, Save As, running files)
+
+Session 18 (2026-11-28). The owner asked for Arwen to be able to control the
+editor when asked, to sense the user's own tab/terminal changes, and to save a
+specific tab's file anywhere and run files from separate directories.
+
+- **Agent protocol** (`docs/agent-protocol.md`): new `editor/open`,
+  `editor/tab`, `editor/save`, `editor/term`; `void/state` now carries
+  `tabs`, `activeTab`, `pending` (hunks waiting) and `panes` (terminal and
+  panel visibility/focus). She notices manual tab switches and terminal
+  opens through those. `editor/save` with `path` is Save As: the tab takes
+  the new path.
+- **`:tabnew`** opens a blank tab; **`:tabnew FILE`** always opens a new tab
+  (it used to reuse the file's tab). `:tabc`/`:tabn`/`:tabp` are unchanged.
+- **Arwen's side** (her repo; additive, only while her Void bridge is
+  attached, tests added): `open_file`, `new_tab`, `switch_tab`, `close_tab`,
+  `save_file` (Save As, per tab), `open_terminal`, `run_editor_command`;
+  `run_file` and a `cwd` argument on `run_shell`/`run_python`.
+  `run_file` refuses a buffer that has unsaved changes in Void. Standalone
+  Arwen never sees the editor tools.
+- **No-buffer hardening**: with no buffer open (the start screen),
+  `editor/ex`/`editor/keys` now answer `-32001` instead of waiting forever,
+  `editor/save` says there is no buffer, `void/state` is safe with zero
+  tabs, and an agent-opened tab now replaces the splash. Hook errors can no
+  longer escape into the event loop (they are logged and shown once).
+
 ## Unreleased — Code audit fixes, documentation, repository hygiene
 
 Session 17 (2026-11-27). A code review of P6 part 2 found nine problems;

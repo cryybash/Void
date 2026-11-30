@@ -353,6 +353,105 @@ suite "prompts":
     check f.answer(h, id)["result"]["allow"].getBool == false
     check h.question == ""
 
+suite "editor control (open / tab / save / term)":
+  proc addNewTab(ed: Editor, path: string, lines = @["from disk"]): Document =
+    let t = newTab(lines, path = path)
+    ed.addTab(t)
+    t.doc
+
+  test "editor/open opens a file in a new tab and void/state lists the tabs":
+    let ed = newHeadless(@["a"], 0, 0)
+    let (h, f) = connect(ed)
+    h.openHook = proc (path: string): Document =
+      for i, t in ed.tabs:
+        if t.doc.path == path:
+          ed.goToTab(i)
+          return t.doc
+      ed.addNewTab(path)
+    h.openNewHook = proc (path: string): Document =
+      if path.len == 0: ed.addNewTab("", @[""]) else: ed.addNewTab(path)
+    var r = f.answer(h, f.call(h, "editor/open", %*{"path": "/tmp/project/x.py", "newTab": true}))
+    check r{"result"} != nil
+    check r["result"]["opened"].getBool
+    check ed.tabs.len == 2 and ed.doc.path == "/tmp/project/x.py"
+    check r["result"]["doc"]["path"].getStr == "/tmp/project/x.py"
+    check f.state["tabs"].len == 2
+    check f.state["activeTab"].getInt == 1
+    check f.state["pending"].getInt == 0
+    # an existing file is switched to, not opened twice
+    r = f.answer(h, f.call(h, "editor/open", %*{"path": "/tmp/project/x.py"}))
+    check not r["result"]["opened"].getBool and ed.tabs.len == 2
+    # no path: a blank tab
+    r = f.answer(h, f.call(h, "editor/open", %*{"newTab": true}))
+    check r["result"]["opened"].getBool and ed.tabs.len == 3 and ed.doc.path == ""
+    check f.answer(h, f.call(h, "editor/open", %*{"path": "/tmp/project/.env"}))[
+      "error"]["code"].getInt == ErrForbidden
+
+  test "editor/tab next, prev, select and close":
+    let ed = newHeadless(@["a"], 0, 0)
+    let (h, f) = connect(ed)
+    h.openNewHook = proc (path: string): Document = ed.addNewTab(path)
+    h.closeHook = proc (index: int, force: bool): (bool, string) =
+      if ed.tabs[index].doc.modified and not force: return (false, "unsaved changes")
+      ed.closeTab(index)
+      (true, "")
+    discard f.call(h, "editor/tab", %*{"action": "new", "path": "/tmp/project/b.py"})
+    check ed.tabs.len == 2
+    var r = f.answer(h, f.call(h, "editor/tab", %*{"action": "prev"}))
+    check r["result"]["ok"].getBool and ed.activeIndex == 0
+    r = f.answer(h, f.call(h, "editor/tab", %*{"action": "next"}))
+    check r["result"]["ok"].getBool and ed.activeIndex == 1
+    r = f.answer(h, f.call(h, "editor/tab", %*{"action": "select", "path": "/tmp/project/b.py"}))
+    check r["result"]["ok"].getBool and ed.activeIndex == 1
+    r = f.answer(h, f.call(h, "editor/tab", %*{"action": "select", "index": 0}))
+    check r["result"]["ok"].getBool and ed.activeIndex == 0
+    r = f.answer(h, f.call(h, "editor/tab", %*{"action": "select", "index": 9}))
+    check not r["result"]["ok"].getBool and r["result"]["note"].getStr.len > 0
+    r = f.answer(h, f.call(h, "editor/tab", %*{"action": "close", "force": true}))
+    check r["result"]["ok"].getBool and ed.tabs.len == 1
+
+  test "editor/save writes a buffer, and saves as a new path":
+    let ed = newHeadless(@["a"], 0, 0)
+    let (h, f) = connect(ed)
+    var saved: seq[string]
+    h.saveHook = proc (d: Document): bool =
+      saved.add(d.path)
+      true
+    h.saveAsHook = proc (d: Document, path: string, force: bool): bool =
+      saved.add(path)
+      d.path = path
+      true
+    var r = f.answer(h, f.call(h, "editor/save", %*{}))
+    check r["result"]["saved"].getBool and saved == @[""]
+    r = f.answer(h, f.call(h, "editor/save", %*{"path": "/tmp/project/b.py"}))
+    check r["result"]["saved"].getBool and saved[^1] == "/tmp/project/b.py"
+    check r["result"]["doc"]["path"].getStr == "/tmp/project/b.py"
+    check f.answer(h, f.call(h, "editor/save", %*{"doc": 99}))["error"]["code"].getInt == ErrUnknownDoc
+    check f.answer(h, f.call(h, "editor/save", %*{"path": "/tmp/project/.env"}))[
+      "error"]["code"].getInt == ErrForbidden
+
+  test "editor/term asks the front end":
+    let ed = newHeadless(@["a"], 0, 0)
+    let (h, f) = connect(ed)
+    var actions: seq[string]
+    h.termHook = proc (action: string): string =
+      actions.add(action)
+      ""
+    let r = f.answer(h, f.call(h, "editor/term", %*{"action": "show"}))
+    check r["result"]["ok"].getBool
+    check actions == @["show"]
+
+  test "with no buffer open the editor requests are refused (no crash)":
+    let ed = newEditor()                 # the splash screen: no tabs
+    let (h, f) = connect(ed)
+    check f.state["tabs"].len == 0
+    check f.state["activeDoc"] == newJNull()
+    check f.answer(h, f.call(h, "editor/ex", %*{"command": "w"}))[
+      "error"]["code"].getInt == ErrForbidden
+    check f.answer(h, f.call(h, "editor/keys", %*{"keys": "x"}))[
+      "error"]["code"].getInt == ErrForbidden
+    check f.answer(h, f.call(h, "editor/save", %*{}))["error"]["code"].getInt == ErrUnknownDoc
+
 suite "review (buffer/propose, accept / reject)":
   proc propose(f: Fake, h: AgentHost, doc: int, text: string, base = -1): int =
     var p = %*{"doc": doc, "text": text, "label": "test"}

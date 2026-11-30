@@ -23,6 +23,11 @@ templates), LICENSE.txt = plain Apache 2.0 + `NOTICE`; sessions 16 + 17
 committed and pushed in both repos at the owner's request (Arwen: the
 bridge change, and separately the owner's own voice + "Evenstar" REPL work,
 which another Claude session made).**
+**Session 18, 2026-11-28: Arwen can drive the editor (owner's request) —
+`editor/open`, `editor/tab`, `editor/save`, `editor/term`, `void/state`
+tabs/panes; `:tabnew`; her side (approved, additive) has the matching tools
+and `run_file`/`cwd`; no-buffer requests are refused instead of waiting.
+See CHANGELOG.md "Arwen drives the editor".**
 **Read this file top to bottom, then `CLAUDE.md`, then start at §2.** History
 is in `CHANGELOG.md`; the P4 numbers and reasoning are in `spike/REPORT.md`.
 
@@ -134,6 +139,13 @@ only when the owner asks.
   `tests/journal_cli.nim` + `tests/test_voidcore_journal.py` (cross-build).
   Checklist for G4: `docs/g4-parity.md`. Bench: `bench/editors.py`.
   Packaging: `nimble dist`, `packaging/arch/PKGBUILD`.
+- Session 18 added: `editor/open`/`editor/tab`/`editor/save`/`editor/term` in
+  `agent.nim` (`openNewHook`, `saveAsHook`, `closeHook`, `termHook`,
+  `paneHook`), `files.nim` `openFileNew`/`saveAs`/`closeTabAt` and `:tabnew`,
+  `panel.nim` hook wiring, `app.nim` `termAction` + `panes` in `void/state`;
+  `void_bridge.py` editor methods + context, `tools.py` `add_void_tools()`
+  + `run_file` + `cwd`; her tests. Protocol: `docs/agent-protocol.md`
+  "editor/open … editor/term".
 - The shell command `void` = symlink `~/.local/bin/void` -> `voidcore/bin/void`
   (rebuild with `nimble app`); `void-py` runs the Python editor.
 

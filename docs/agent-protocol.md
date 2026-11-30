@@ -44,7 +44,8 @@ Void → agent, request `initialize`:
   "root":"/home/u/project",
   "privacy":{"allowRemote":false,"sensitivePaths":[".env","*.key","..."]},
   "capabilities":{"methods":["void/getState","buffer/read","buffer/edit","buffer/propose",
-                  "editor/ex","editor/keys","editor/focus","editor/notify","agent/output",
+                  "editor/open","editor/tab","editor/save","editor/term","editor/ex",
+                  "editor/keys","editor/focus","editor/notify","agent/output",
                   "agent/status","agent/model","agent/confirm"],
                   "keys":true,"ex":true,"review":true}}}
 ```
@@ -70,7 +71,7 @@ text at all** (unless the user set `allow_remote`). Void then sends
 | `void/didOpen` | `{doc: Meta, text?}` | a buffer appeared, **or a fresh start** for one the agent already has (new path, access changed, or too many edits at once): replace the mirror |
 | `void/didChange` | `{doc: id, version, changes?: [{start, end, text}]}` | apply `changes` **in order**, each in the coordinates left by the one before; `changes` is absent when the buffer isn't mirrored |
 | `void/didClose` | `{doc: id}` | tab closed |
-| `void/state` | `{mode, activeDoc, cursor, selection, modified: [ids], cmdline?}` | whenever it changes (cursor moves too) |
+| `void/state` | `{mode, activeDoc, cursor, selection, modified: [ids], tabs: [ids], activeTab, pending, panes?, cmdline?}` | whenever it changes (cursor moves too) |
 | `agent/voice` | `{action}` | the user pressed a voice key in Void: `ptt` (push-to-talk toggle; what was said is sent as a turn), `voice-on`/`voice-off`/`voice-toggle` (spoken replies), `wake-on`/`wake-off`/`wake-toggle` (the wake word), `stop` (stop talking) |
 
 `Meta = {id, path, name, version, lines, modified, access, reason?}`;
@@ -81,6 +82,13 @@ model that isn't local; `reason` says which).
 `version` goes up by one for every edit to the buffer (the user's typing,
 undo, redo, `:s`, accepted agent changes). The agent's mirror changes
 **only** through `didOpen`/`didChange`.
+
+`tabs` lists the open tabs in order (doc ids), `activeTab` is its index,
+`pending` is how many of the agent's hunks are waiting for the user, and
+`panes` (when the front end has panes) is
+`{"terminal": {visible, running}, "panel": {visible, focused}}`. These are
+how the agent notices the user opening a tab, switching tabs, opening the
+terminal or starting a review.
 
 `selection = {mode: "char"|"line"|"block", start, end}` with **inclusive**
 ends (Vim's visual area), or `null`.
@@ -93,6 +101,10 @@ ends (Vim's visual area), or `null`.
 | `buffer/read` | `{doc, start?, end?}` (rows, end excluded) | `{version, start, end, total, lines, truncated}` (100 000 lines max) |
 | `buffer/propose` | `{doc \| path, text, baseVersion?, label?}` | when the user has decided: `{accepted, rejected, stale, hunks, saved, version, closed?, note?}` |
 | `buffer/edit` | `{doc, baseVersion, edits: [{start, end?, text}], label?}` | `{version}` (applied at once: no review) |
+| `editor/open` | `{path?, newTab?}` | `{opened, doc: Meta, activeDoc, tabs: [ids]}` |
+| `editor/tab` | `{action: "new"\|"next"\|"prev"\|"close"\|"select", path?, doc?, index?, force?}` | `{ok, note?, activeDoc, tabs: [ids]}` |
+| `editor/save` | `{doc?, path?, force?}` | `{saved, doc: Meta, path, note?}` |
+| `editor/term` | `{action?: "show"\|"hide"\|"toggle"\|"stop"}` | `{ok, action, note}` |
 | `editor/ex` | `{command}` | `{mode, messages: [{kind, text}], pager?, quitBlocked?}` |
 | `editor/keys` | `{keys}` (Vim notation) | same as `editor/ex` |
 | `editor/focus` | `{doc}` | `{activeDoc}` |
@@ -147,7 +159,40 @@ User edits since `baseVersion` are rebased over; an overlap is `-32002`.
 
 **`editor/ex` / `editor/keys`** run as one agent undo step and always leave
 Void in normal mode. Quitting Void is refused. They wait until the editor is
-idle.
+idle. With no buffer open they answer `-32001` ("use editor/open first").
+
+### `editor/open`, `editor/tab`, `editor/save`, `editor/term`
+
+These are the editor controls the user can ask for. They all wait until the
+editor is idle (never mid-insert, mid-operator or in a review) and they
+refuse a sensitive path with `-32001`.
+
+- **`editor/open`** `{path?, newTab?}` opens `path` (relative paths are the
+  agent's business: Void resolves absolute paths; a missing file becomes an
+  empty buffer created on save). Without `newTab` an already-open file is
+  switched to; `newTab: true` always makes a new tab. No path + `newTab`
+  gives an untitled `[No Name]` buffer. The answer says `opened` (a tab was
+  added) and the buffer's `Meta`.
+- **`editor/tab`** `{action: "new"|"next"|"prev"|"close"|"select", path?, doc?,
+  index?, force?}`: `new` is `editor/open` with a new tab; `select` takes a
+  doc id, a path or a 0-based `index`; `close` closes the active tab and
+  refuses the last tab or a modified buffer unless `force`. `ok: false` with
+  a `note` says why.
+- **`editor/save`** `{doc?, path?, force?}` writes the buffer (the active one
+  by default). With `path` it is **Save As**: the file is written there and
+  the tab takes that path (Void re-sends `didOpen` with the new path). This is
+  how the agent saves a specific tab's file wherever the user asked. The
+  buffer's own line endings and final newline are kept.
+- **`editor/term`** `{action?: "show"|"hide"|"toggle"|"stop"}` shows, hides,
+  toggles or stops the shell pane (`:term`). The shell gets no buffer text
+  and no agent socket (`termpane` privacy rules); only its visibility and
+  running state reach the agent, through `void/state.panes`.
+
+The agent's side exposes these as tools only while she runs inside Void
+(`open_file`, `new_tab`, `switch_tab`, `close_tab`, `save_file`,
+`open_terminal`, `run_editor_command`); standalone Arwen has no such tools.
+A file the agent saved can then be run with her `run_file` / `run_shell`
+`cwd` argument.
 
 ## Agent output and model changes
 
@@ -197,5 +242,13 @@ Inert unless `VOID_AGENT_FD` is set: standalone Arwen is unchanged.
    subagents') go through `buffer/propose` and return what the user decided
    (accepted / rejected / stale, the diff of what changed, saved or not). A
    refusal (sensitive file) falls back to writing the file as standalone.
+   `add_void_tools()` adds the editor-control tools (`open_file`, `new_tab`,
+   `switch_tab`, `close_tab`, `save_file`, `open_terminal`,
+   `run_editor_command`) only while the bridge is attached; standalone Arwen
+   never sees them. `save_file(path)` is Save As. `run_file` and
+   `run_shell(cwd=...)` run a saved file from a directory the user names.
 3. Her system prompt gets a short "You are inside the Void editor" block:
-   open files, the active file, line and selection.
+   open tabs in order (which is active, which has unsaved changes), the
+   terminal pane, the active file, line and selection, and what she can
+   drive. The block is rebuilt each turn, so manual tab/terminal changes
+   appear as she talks.

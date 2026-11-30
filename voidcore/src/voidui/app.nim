@@ -7,7 +7,7 @@
 ## draws again, and otherwise sleeps: no timer runs unless it has to (the
 ## Esc timeout while a sequence is half read, the file check, the agent).
 
-import std/[options, os, posix, strutils, tables, times, unicode]
+import std/[json, options, os, posix, strutils, tables, times, unicode]
 import ../voidcore/[agent, editor, search, textwidth]
 import ./term, ./config, ./files, ./theme, ./draw, ./panel, ./pty, ./clipboard, ./termpane,
        ./finder, ./hud
@@ -73,6 +73,34 @@ proc focusOnly(app: App, which: string) =
   app.term.focused = which == "term" and app.term.running
   app.finder.focused = which == "finder" and app.finder.visible
 
+proc termShow(app: App): string =
+  app.term.visible = true
+  if not app.term.running and not app.term.start(max(app.cols - 2, 10), app.term.height):
+    app.term.visible = false
+    return app.term.note
+  app.focusOnly("term")
+  ""
+
+proc termAction(app: App, action: string): string =
+  ## editor/term from Arwen: the shell pane, without the user's Ctrl-T.
+  case action
+  of "show":
+    result = app.termShow()
+  of "hide":
+    let had = app.term.focused
+    app.term.visible = false
+    if had: app.focusOnly("")
+  of "toggle":
+    if app.term.visible: result = app.termAction("hide")
+    else: result = app.termShow()
+  of "stop":
+    let had = app.term.focused
+    app.term.stop()
+    app.term.visible = false
+    if had: app.focusOnly("")
+  else:
+    result = "action must be show, hide, toggle or stop"
+
 proc newApp*(settings: Settings, errors: seq[string], cols = 80, rows = 24): App =
   let ed = newEditor(editorSettings(settings))
   let app = App(ed: ed, settings: settings, cols: cols, rows: rows, dirty: true,
@@ -97,6 +125,13 @@ proc newApp*(settings: Settings, errors: seq[string], cols = 80, rows = 24): App
   app.panel = newAgentPanel(ed, app.files, settings)
   app.term = newTermPane(settings.terminalHeight)
   app.finder = newFinder(settings.fileFinderWidth)
+  app.panel.paneHook = proc (): JsonNode =
+    ## the panes she can see and drive (void/state "panes")
+    %*{"panel": {"visible": app.panel.visible, "focused": app.panel.focused},
+       "terminal": {"visible": app.term.visible, "running": app.term.running,
+                    "focused": app.term.focused}}
+  app.panel.termHook = proc (action: string): string = app.termAction(action)
+  app.panel.onShow = proc () = app.splash = false
   let a = app
   let fileHook = ed.exHook
   ed.exHook = proc (e: Editor, cmd: string): bool =
