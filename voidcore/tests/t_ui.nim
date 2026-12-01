@@ -481,3 +481,19 @@ suite "agent review in the editor":
     check "isn't connected" in a.ed.lastMessage
     a.feed(":arwen hide<CR>")
     check not a.panel.visible
+
+  test "no model: the title says so and the editor says it once":
+    let a = newTestApp()
+    a.openArgs(@[])
+    let h = newAgentHost(a.ed)
+    h.initialized = true
+    h.modelName = ""
+    a.panel.attachHost(h)
+    check "no model" in a.panel.title()
+    check a.panel.tick()
+    check "no model" in a.ed.lastMessage
+    check not a.panel.tick()                  # warned once, not every tick
+    h.modelName = "qwen"
+    h.modelLocal = true
+    check "no model" notin a.panel.title()
+    check "qwen" in a.panel.title()

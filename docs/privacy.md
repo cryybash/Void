@@ -55,9 +55,9 @@ Arwen runs on your machine. Void talks to her over a private socket handed
 to her process (file descriptor 3), never over the network. What she can
 see is decided by Void, not by her:
 
-- She sees the text of open buffers only while her model is local. If she
-  reports a model that isn't local, or doesn't say, she gets **no buffer
-  text** unless you set `[agent] allow_remote = true`.
+- She sees the text of open buffers only while she has a model that is local.
+  If she reports no model, a model that isn't local, or doesn't say, she gets
+  **no buffer text** unless you set `[agent] allow_remote = true`.
 - She never sees a sensitive file, or a buffer bigger than
   `[agent] max_sync_bytes`.
 - Her edits are proposals. Nothing changes in your buffer until you accept

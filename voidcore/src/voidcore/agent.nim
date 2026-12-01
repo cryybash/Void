@@ -276,9 +276,16 @@ func inBounds(d: Document, p: Pos): bool =
 
 # ------------------------------------------------------------------ buffers
 
+proc hasModel*(h: AgentHost): bool =
+  ## The agent reported a model. False: none installed/selected, so she can't
+  ## answer and gets no buffer text (`docs/agent-protocol.md`).
+  h.modelName.len > 0
+
 proc accessFor(h: AgentHost, d: Document): (Access, string) =
   if isSensitive(d.path, h.settings.sensitivePaths):
     (acNone, "sensitive path")
+  elif not h.hasModel:
+    (acNone, "the agent has no model yet")
   elif not h.modelLocal and not h.settings.allowRemote:
     (acNone, "the agent's model is not local (agent allow_remote is off)")
   elif d.rope.len > h.settings.maxSyncBytes:
@@ -1076,7 +1083,11 @@ proc dispatch(h: AgentHost, msg: JsonNode): bool =
   of "agent/model":
     h.modelName = params{"name"}.getStr(h.modelName)
     h.modelLocal = params{"local"}.getBool(false)
-    h.log("info", "model: " & h.modelName & (if h.modelLocal: " (local)" else: " (not local)"))
+    if h.hasModel:
+      h.log("info", "model: " & h.modelName &
+            (if h.modelLocal: " (local)" else: " (not local)"))
+    else:
+      h.log("info", "model: none (she won't answer until you add one)")
     h.sync()                  # access may change: buffers are re-sent or withheld
     h.respond(id, newJNull())
   else:
@@ -1123,10 +1134,13 @@ proc handleResponse(h: AgentHost, msg: JsonNode) =
     h.initialized = true
     h.status = "ready"
     h.notify("initialized", newJObject())
-    h.log("info", h.agentName & " connected" &
-          (if h.modelName.len > 0: ", model " & h.modelName else: "") &
-          (if h.modelLocal: " (local)" else: " (not local: buffer text withheld" &
-           (if h.settings.allowRemote: ", but allow_remote is on)" else: ")")))
+    if h.hasModel:
+      h.log("info", h.agentName & " connected, model " & h.modelName &
+            (if h.modelLocal: " (local)" else: " (not local: buffer text withheld" &
+             (if h.settings.allowRemote: ", but allow_remote is on)" else: ")")))
+    else:
+      h.log("info", h.agentName & " connected with no model yet " &
+            "(she won't answer until you add one: :arwen model)")
     h.flush()
   of "agent/prompt":
     h.busy = false

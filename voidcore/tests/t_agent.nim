@@ -315,6 +315,29 @@ suite "privacy":
     f.pump(h)
     check f.access[1] == "none"
 
+  test "no model: initialized, but she gets no buffer text":
+    let ed = newHeadless(@["secret sauce"], 0, 0)
+    let h = newAgentHost(ed)
+    let f = Fake()
+    f.pump(h)
+    h.receive($(%*{"jsonrpc": "2.0", "id": 1, "result": {"name": "arwen",
+                   "model": {"name": "", "local": false}}}))
+    f.pump(h)
+    check h.initialized and not h.hasModel
+    check f.access[1] == "none"
+    check f.mirror.getOrDefault(1).len == 0
+    check "no model" in h.transcript[^1].text
+
+  test "a model appearing later starts the mirror; one going away stops it":
+    let ed = newHeadless(@["secret sauce"], 0, 0)
+    let (h, f) = connect(ed, local = true)
+    check h.hasModel and f.access[1] == "full"
+    discard f.call(h, "agent/model", %*{"name": "", "local": false})
+    check not h.hasModel and f.access[1] == "none"
+    check f.mirror.getOrDefault(1).len == 0
+    discard f.call(h, "agent/model", %*{"name": "m", "local": true})
+    check h.hasModel and f.access[1] == "full"
+
 suite "prompts":
   test "prompt, streamed output, final answer, cancel":
     let ed = newHeadless(@["one", "two"], 0, 0)

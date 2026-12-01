@@ -94,7 +94,10 @@ Then try the panes:
 - `<C-f>`: the file finder. `/` and a few letters find any file in the
   project; `<CR>` opens it.
 - `<C-t>`: your shell under the text. `<C-t>` again hides it.
-- `<C-a>`: Arwen, if you have her installed ([arwen.md](arwen.md)).
+- `<C-a>`: Arwen, if you have her installed ([arwen.md](arwen.md)). Void
+  ships no model and has no model setting: bring your own Ollama model and
+  pick it with `:arwen model <name>`. Without one everything else still
+  works; she simply doesn't answer.
 
 `:messages` shows anything Void told you that you missed.
 

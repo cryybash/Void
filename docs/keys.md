@@ -319,6 +319,7 @@ cursor line.
 |---------|--------|
 | `:arwen` | Show her panel and focus it (starting her if needed) |
 | `:arwen TEXT` | Send TEXT to her as if typed in her panel |
+| `:arwen model` / `:arwen model NAME` | List her models / switch to NAME (her `/model`); she owns the model, Void stores none |
 | `:arwen hide` / `:arwen show` | Hide / show her panel (she keeps running) |
 | `:arwen stop` / `:arwen restart` | Stop her / restart her |
 | `:arwen ptt` (`listen`, `talk`) | Push-to-talk, like `<F9>` |

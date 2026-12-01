@@ -187,6 +187,12 @@ How Void runs Arwen, the local coding agent. See [arwen.md](arwen.md).
 | `panel` | `"right"` / `"bottom"` | `"right"` | Where her panel goes |
 | `panel_size` | int ≥ 10 | `70` | Panel width (right) or height (bottom) |
 
+There is deliberately **no model setting** here. Arwen owns her model: pull
+whatever you like with Ollama and pick it with `:arwen model <name>` (or her
+`/model`), or set `ARWEN_MODEL` before starting Void. With no model she
+simply doesn't answer; the editor is unaffected. Void never downloads,
+selects or starts a model. See [arwen.md](arwen.md#models-bring-your-own).
+
 ---
 
 ## Environment

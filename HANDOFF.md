@@ -23,6 +23,16 @@ templates), LICENSE.txt = plain Apache 2.0 + `NOTICE`; sessions 16 + 17
 committed and pushed in both repos at the owner's request (Arwen: the
 bridge change, and separately the owner's own voice + "Evenstar" REPL work,
 which another Claude session made).**
+**Session 19, 2026-12-01: bring your own model (owner's request).** Void
+ships no model and never picks one; the model is Arwen's. `:arwen model
+[NAME]` types her own `/model` without leaving the editor. An **empty model
+name** from her is a normal state, not an error: the panel title says
+`· no model`, the status line says it once, she gets no buffer text, and the
+mirror resumes by itself when a model appears. `docs/agent-protocol.md`
+defines it. Arwen's side: `llm.model_available()`, no startup exit when
+Ollama or the model is missing, one clear turn refusal, and the Void bridge
+reports `{"name": "", "local": false}`. Her repo is now public with a clean
+history, Apache-2.0, and rewritten README/SETUP/DEVELOPMENT/SECURITY.
 **Session 18, 2026-11-28: Arwen can drive the editor (owner's request) —
 `editor/open`, `editor/tab`, `editor/save`, `editor/term`, `void/state`
 tabs/panes; `:tabnew`; her side (approved, additive) has the matching tools
@@ -67,13 +77,13 @@ Verify the tree in about a minute:
 
 ```bash
 cd ~/crybash/pythonprojects/Void
-uv run --extra dev pytest -q                                                 # 1155 passed, 3 skipped (~105 s)
+uv run --extra dev pytest -q                                                 # 1161 passed, 3 skipped (~109 s)
 uv run --extra dev python -m void --headless-test tests/conformance/*.toml   # 558 passed, 0 failed
 uv run --extra dev python tests/vim_oracle.py tests/conformance/*.toml       # 527 agree, 0 differ, 31 skipped
 nim --version                                                                # 2.2.14 (choosenim)
 cd voidcore && nimble test        # 296 Nim tests + 558 conformance cases, x 2 node sizes (~1 min)
 cd voidcore && nimble app && bin/void somefile.py    # the Nim build (P6)
-cd ~/crybash/agents && venv/bin/python -m unittest discover tests   # Arwen: 153 OK
+cd ~/crybash/agents && venv/bin/python -m unittest discover tests   # Arwen: 251 OK
 cd spike/rope && nim c -r --hints:off -d:LeafMax=16 -d:MaxKids=4 test_rope.nim   # 9 OK
 ```
 

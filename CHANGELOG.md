@@ -5,6 +5,28 @@ Every section below is committed (tagged up to `v0.3.0-beta.1`). The
 audit fixes and documentation after it). The working Python v0.2.0 is preserved as tag
 `python-baseline-v0.2.0`, branch `python-legacy` and a wheel in `dist/baseline/`.
 
+## Unreleased — bring your own model (no model is a normal state)
+
+Session 19 (2026-12-01). Void ships no model and never picks one. The model
+belongs to Arwen, so a Void user can install any Ollama model (or configure
+a 9router gateway) without touching Void, and Void still works with no model
+at all.
+
+- **`:arwen model` / `:arwen model NAME`** types her own `/model` into her
+  REPL: list the models or switch, without leaving the editor and without a
+  Void setting. Her choice stays in her config.
+- **No model is shown, not guessed**: the panel title reads `· no model`
+  and the status line says it once when she connects without one. An empty
+  `model.name` in the handshake (or a later `agent/model`) starts the
+  buffer sync again automatically when she gets one.
+- **No buffer text without a model**: an agent with no model gets `access:
+  "none"` (`reason: "the agent has no model yet"`), like a non-local model.
+- **Protocol**: `model.name == ""` is now defined in
+  `docs/agent-protocol.md` as "no model available right now".
+- **Docs**: [arwen.md](docs/arwen.md) and
+  [configuration.md](docs/configuration.md) explain bringing your own model
+  and running without one; there is deliberately no `[agent] model` key.
+
 ## Unreleased — Arwen drives the editor (tabs, Save As, running files)
 
 Session 18 (2026-11-28). The owner asked for Arwen to be able to control the

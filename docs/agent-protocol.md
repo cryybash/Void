@@ -59,7 +59,10 @@ Agent → Void, result:
 
 `model.local` must be `true` only when the model runs on this machine or the
 user's own box (Ollama). **If it is missing or false, Void sends no buffer
-text at all** (unless the user set `allow_remote`). Void then sends
+text at all** (unless the user set `allow_remote`). An **empty `model.name`**
+means the agent has no model available right now: it must still answer
+`initialize`, is shown as `no model`, and gets no buffer text. Void does not
+choose a model, download one or start a model server. Void then sends
 `initialized` and the full picture: one `void/didOpen` per buffer and a
 `void/state`. Before the handshake finishes, Void refuses every request
 (`-32004`).
@@ -198,7 +201,7 @@ A file the agent saved can then be run with her `run_file` / `run_shell`
 
 | method (agent → Void) | params | meaning |
 |---|---|---|
-| `agent/model` | `{name, local}` | the user switched model: Void re-sends or withholds the buffers |
+| `agent/model` | `{name, local}` | the user switched model (empty `name`: none available): Void re-sends or withholds the buffers |
 | `agent/status`, `agent/output` | as in version 1 | optional; the panel shows her own terminal, so Arwen doesn't send them |
 | `agent/confirm` | `{text}` | optional: a yes/no question in Void (Arwen asks in her own terminal instead) |
 
@@ -211,7 +214,7 @@ a line there).
 | code | meaning |
 |---|---|
 | -32700 / -32600 / -32601 / -32602 | parse error / invalid request / unknown method / invalid params |
-| -32001 | forbidden: sensitive file, model not local, a setting is off, quitting |
+| -32001 | forbidden: sensitive file, no model, model not local, a setting is off, quitting |
 | -32002 | conflict: the buffer changed since `baseVersion` |
 | -32003 | unknown buffer id |
 | -32004 | the handshake hasn't finished |

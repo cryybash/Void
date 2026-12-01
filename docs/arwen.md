@@ -13,9 +13,44 @@ your buffers live and propose edits to them.
 ## Setting up
 
 1. Install Arwen so that `arwen` is on your `PATH` (or point
-   `[agent] command` at her launcher). She brings her own model setup.
+   `[agent] command` at her launcher). She brings her own model setup; Void
+   never downloads, chooses or starts a model.
 2. Start Void and press `<C-a>`. Her panel opens on the right and her REPL
    starts in it. `<C-a>` again moves you back to the editor.
+
+## Models: bring your own
+
+Void ships **no model** and has no model setting on purpose. The model
+belongs to Arwen and lives in her own configuration, so you can change it
+without touching Void, and anyone running Void can use whatever model they
+have:
+
+- **Any Ollama model** you have pulled works:
+  `ollama pull <model>`, then list the models inside her panel with `/model`
+  and switch with `/model <name>`. Her choice is saved in her own config
+  (`~/.config/arwen/config.json`).
+- **9router models** are available after `/9router key`. They count as *not
+  local*, so Void withholds buffer text unless `[agent] allow_remote = true`.
+- Environment override: set `ARWEN_MODEL=<provider:id>` before starting Void.
+
+You can use the same commands without leaving the editor:
+
+| Command | What it does |
+|---------|--------------|
+| `:arwen model` | List her models (types `/model` in her panel) |
+| `:arwen model <name>` | Switch her model (types `/model <name>`) |
+
+The panel title shows the model she reports, or **`· no model`** when she has
+none.
+
+### With no model at all
+
+Void works completely without a model: editing, saving, search, the shell
+pane and everything else never involve her. `<C-a>` still opens her REPL and
+she says plainly that she has no model; she will not answer until you give
+her one. While there is no model, and whenever her model isn't local, Void
+sends her no buffer text. If you don't want the panel at all, set
+`[agent] enabled = false`.
 
 To put the panel at the bottom, or change its size:
 
@@ -46,8 +81,9 @@ you're in, the open tabs in order, and whether the terminal pane is showing
 or running. So when you open a tab, switch tabs or open the terminal
 yourself, she notices. Void decides what she may see:
 
-- Only while her model is **local**. A model she reports as not local gets no
-  buffer text unless you set `[agent] allow_remote = true`.
+- Only while she has a model that is **local**. No model, or a model she
+  reports as not local, means no buffer text unless you set
+  `[agent] allow_remote = true`.
 - Never a file matching `sensitive_paths`, never a buffer larger than
   `[agent] max_sync_bytes`.
 
@@ -132,6 +168,8 @@ Prefer to decide later? Review mode can also be driven by ex commands:
 | Symptom | Likely cause |
 |---------|--------------|
 | `<C-a>` shows "Can't start 'arwen'" | `arwen` isn't on `PATH`; set `[agent] command` |
+| The title says `Arwen · no model` | She has nothing to run: pull an Ollama model and `:arwen model <name>` (or her `/model`) |
+| She is silent with a model installed | That model isn't the one she has selected (or the Ollama server is down): `:arwen model` lists what is available |
 | The panel works but she can't see buffers | Her Void bridge isn't on, or her model isn't reported as local |
 | `<F9>` says she isn't connected | She is running without the bridge (`VOID_AGENT_FD` not used) |
 | A change shows as stale | You edited those lines after she proposed |

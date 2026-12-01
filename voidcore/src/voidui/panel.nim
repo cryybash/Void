@@ -17,8 +17,9 @@
 ## locked in review mode until each is decided (the app routes keys and
 ## clicks to `reviewKey`): A accept all, Y accept this one, r reject this one,
 ## R reject all, S skip to the next, Q quit (rejects the rest). Ex: :arwen [text],
-## :arwen hide|show|restart|stop|ptt|voice|wake|mute, :accept[!], :reject[!],
-## :hunks.
+## :arwen model [name]|hide|show|restart|stop|ptt|voice|wake|mute,
+## :accept[!], :reject[!], :hunks. She brings her own model; Void only shows
+## which one she reports (or "no model") and never picks one for her.
 
 import std/[json, options, os, posix, sequtils, strutils, tables]
 import ../voidcore/[agent, editor, textwidth]
@@ -41,6 +42,7 @@ type
     rect*: Rect               ## where the panel was last drawn
     note*: string             ## why she isn't running (shown in the panel)
     exitShown: bool
+    noModelWarned: bool       ## the "she has no model" status line was shown
     paneHook*: proc (): JsonNode {.closure.}         ## panes for void/state
     termHook*: proc (action: string): string {.closure.}  ## editor/term
     onShow*: proc () {.closure.}     ## a buffer was opened/shown: leave the splash
@@ -156,6 +158,7 @@ proc start*(p: AgentPanel, cols, rows: int): bool =
   p.sideOut.setLen 0
   p.ptyOut.setLen 0
   p.exitShown = false
+  p.noModelWarned = false
   try:
     p.child = spawn(p.cfg.command, p.cfg.args, getCurrentDir(), max(cols, 10), max(rows, 3))
   except OSError as e:
@@ -237,10 +240,20 @@ proc readable*(p: AgentPanel, fd: cint): bool =
   false
 
 proc tick*(p: AgentPanel): bool =
-  ## Periodic check (child exit). True if something changed.
+  ## Periodic check (child exit, a model appearing or going away).
+  ## True if something changed.
   if p.running and p.child.poll():
     p.childGone()
     return true
+  if p.host != nil and p.host.initialized:
+    if not p.host.hasModel:
+      if not p.noModelWarned:
+        p.noModelWarned = true
+        p.ed.notify("Arwen has no model yet, so she can't answer. Pull one with " &
+                    "ollama, then :arwen model <name> (or her /model).")
+        return true
+    else:
+      p.noModelWarned = false
   false
 
 proc resize*(p: AgentPanel, cols, rows: int) =
@@ -485,6 +498,18 @@ proc exCommand*(p: AgentPanel, cmd: string, cols, rows: int): bool =
   of "reject!", "rejectall": return p.hunkKey("reject-all")
   of "hunks": return p.hunkKey("list")
   of "arwen", "agent":
+    if rest == "model" or rest.startsWith("model "):
+      # She owns the model; Void just types her own /model into her REPL, so
+      # switching works without leaving Void and without a Void setting.
+      if not p.running:
+        p.visible = true
+        if not p.start(cols, rows):
+          ed.error(p.note.splitLines()[0])
+          return true
+      p.visible = true
+      let arg = if rest.len > 5: rest[5 .. ^1].strip else: ""
+      p.sendLine(if arg.len == 0: "/model" else: "/model " & arg)
+      return true
     case rest
     of "":
       p.showFocus(cols, rows)
@@ -527,11 +552,14 @@ proc exCommand*(p: AgentPanel, cmd: string, cols, rows: int): bool =
 
 # -- drawing -------------------------------------------------------------------------
 
-proc title(p: AgentPanel): string =
+proc title*(p: AgentPanel): string =
+  ## The panel's top row: Arwen, her model (or "no model"), changes waiting.
   result = " Arwen"
   if p.host != nil and p.host.initialized:
-    if p.host.modelName.len > 0:
+    if p.host.hasModel:
       result.add " · " & p.host.modelName & (if p.host.modelLocal: "" else: " (not local)")
+    else:
+      result.add " · no model"
     let n = p.host.pendingCount
     if n > 0: result.add " · " & $n & " change" & (if n == 1: "" else: "s") & " to review"
   elif p.running:
