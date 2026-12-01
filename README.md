@@ -63,7 +63,7 @@ Void currently comes in two builds that behave the same and share one config fil
 - **Tabbed buffers** — Open multiple files, switch between them with `gt`/`gT` or `:tabn`/`:tabp`
 - **Integrated terminal** — `Ctrl+T` opens your shell in a pane under the text: a real terminal with colours, full-screen programs and job control (Nim build)
 - **File finder** — Browse folders from a side panel with `Ctrl+F`, or press `/` to fuzzy-find any file in the project (Nim build)
-- **Arwen, a local coding agent** — `Ctrl+A` opens her panel. She sees your open buffers live; her edits arrive as changes you accept or reject (`A` `Y` `r` `R` `S` `Q`), and after a rejection she asks what you want instead. Her model runs on your machine (Nim build, [details](docs/arwen.md))
+- **Arwen, a local coding agent** — `Ctrl+A` opens her panel. She sees your open buffers live; her edits arrive as changes you accept or reject (`A` `Y` `r` `R` `S` `Q`), and after a rejection she asks what you want instead. She runs a model on your machine, and you bring it: Void ships no model and has no model setting (`:arwen model <name>` picks one from her own config). With no model everything else still works; she simply doesn't answer (Nim build, [details](docs/arwen.md))
 - **Mouse** — Click to place the cursor, wheel to scroll text and panes (Nim build)
 - **Search and replace** — regex `/` and `?` with incremental highlighting, `ignorecase`/`smartcase`, `:s/pat/rep/gc` with ranges (`:%s`, `:'<,'>s`, `:3,7s`), and the quick `/find/replace/g` form
 - **Crash recovery** — unsaved edits are journaled; after a crash `:recover` brings them back
