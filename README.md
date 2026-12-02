@@ -86,9 +86,38 @@ Void currently comes in two builds that behave the same and share one config fil
 - **Fast** — the Nim build opens a 100 MB file faster than Vim and uses less memory doing it ([numbers](spike/REPORT.md))
 - **Private by design** — no telemetry, no network calls; everything Void keeps about you lives owner-only in `$XDG_STATE_HOME/void/`, and files like `.env` or keys are never copied anywhere automatically (`sensitive_paths`). [What Void stores, and how to check](docs/privacy.md)
 
-![Editor Screenshot](assets/VOID11.png)
+## Screenshots
 
-![Editor Screenshot](assets/VOID5.png)
+Every shot is a real frame of the Nim build at 160 × 40 cells (see
+[`tools/screenshots/`](tools/screenshots/) to regenerate them).
+
+**The start screen**: keybinds and your recent files (Moonsilk theme)
+
+![Void's start screen](assets/screenshots/01-splash.png)
+
+**Nim, six tabs and the file finder** (Widow theme)
+
+![Nim code with the file finder open](assets/screenshots/02-nim-finder.png)
+
+**Rust with a search highlighted**: every match, the current one in its own colour (Moonsilk)
+
+![Rust code with search matches](assets/screenshots/03-rust-search.png)
+
+**TypeScript with your shell in a pane** (`Ctrl-/`; Stardrift)
+
+![TypeScript code with the shell pane open](assets/screenshots/04-typescript-terminal.png)
+
+**Go with a visual-line selection** (Nullroute)
+
+![Go code with a visual selection](assets/screenshots/05-go-visual.png)
+
+**SQL in the light theme** (Parchment)
+
+![SQL code in the Parchment theme](assets/screenshots/06-sql-light.png)
+
+**One file, four themes**: Void, Graphite, Phosphor, Spiderman (`Ctrl-T` cycles all 13)
+
+![The same Python file in four themes](assets/screenshots/07-themes.png)
 
 ## Installation
 
@@ -182,7 +211,7 @@ Void/
 ├── spike/               The Nim prototypes and the report behind the rope design
 ├── packaging/           Distribution packaging (Arch PKGBUILD)
 ├── tools/agent_eval/    Test harness for local LLMs (dev tool, not installed)
-└── assets/              Logo images and demo GIF
+└── assets/              Logo images, demo GIF, screenshots/ (README shots)
 ```
 
 How it fits together: [docs/architecture.md](docs/architecture.md).

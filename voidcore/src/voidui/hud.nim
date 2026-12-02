@@ -23,8 +23,9 @@ const
     "i  Insert Mode       /  Search",
     "o  Open Line Below   n  Next Match",
     ":w Save             :q  Quit",
-    "Ctrl+T  Terminal    Ctrl+F  File Finder",
-    "Ctrl+A  Arwen       Y/r  Accept/Reject her changes"]
+    "Ctrl+/  Terminal    Ctrl+F  File Finder",
+    "Ctrl+T  Theme       Ctrl+A  Arwen",
+    "Y/r  Accept/Reject Arwen's changes"]
 
 # -- HUD ---------------------------------------------------------------------------
 
