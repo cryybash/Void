@@ -70,7 +70,8 @@ Void currently comes in two builds that behave the same and share one config fil
 - **Files changed outside Void** — detected and reloaded (undoable), or you're asked if you changed them too
 - **Your own keybinds** — `[keys.normal]` etc. in `config.toml`, including `ex:` commands and insert mappings like `jk`
 - **Themes** — `void` and `void-light`, and any colour overridable in `[colors]` (Nim build)
-- **Syntax highlighting** — Token-based highlighting for Python, C++, C, Rust and JavaScript (more languages to come)
+- **Syntax highlighting** — Token-based highlighting for 29 languages: Python, C, C++, Rust, JavaScript, TypeScript, Nim, Java, C#, Go, SQL, PHP, Kotlin, Swift, Ruby, R, Dart, Lua, shell (bash/zsh/fish), HTML/XML, CSS/SCSS, Scala, Perl, Haskell, Zig, Elixir, JSON, TOML and YAML
+- **Themes** — 13 built in (Void, Void Light and gwen-swarm's Moonsilk, Graphite, Parchment, Dark, Neon, Stardrift, Nullroute, Phosphor, Fernlight, Spiderman, Widow); `Ctrl-T` cycles them, `:theme NAME` picks one, and Void follows your system theme
 - **Auto-indentation** — Smart indent that respects Python block structures
 - **Auto-pairing** — Brackets, braces, parentheses, and quotes auto-close in Insert mode
 - **Undo/Redo** — Undo tree with `u` and `Ctrl+R`; optional undo history that survives restarts
@@ -136,7 +137,8 @@ Every key, command and mouse action is in **[docs/keys.md](docs/keys.md)**; work
 ```
 GLOBAL                                   NORMAL: MOVE
 Ctrl-A  Arwen's panel (start / focus)    h j k l      left down up right
-Ctrl-T  shell pane (show / focus / hide) w b e        word start, back, end
+Ctrl-/  shell pane (show / focus / hide) w b e        word start, back, end
+Ctrl-T  next colour theme
 Ctrl-F  file finder (/ = fuzzy)          0 ^ $        line start, first char, end
 F9      push-to-talk with Arwen          gg G  5G     first, last, line 5
                                          f{c} t{c}    find / till char; ; , repeat

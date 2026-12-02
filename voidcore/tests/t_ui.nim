@@ -244,6 +244,91 @@ number = 5
     check "[colors] 'number' should be a string" in errs
     a.ed.close()
 
+suite "themes (Ctrl-T, :theme, the system theme)":
+  test "Ctrl-T cycles every theme in order and says which":
+    let a = newTestApp()
+    check a.theme.name == "void"              # no config, no system theme
+    var seen: seq[string]
+    for i in 0 ..< ThemeOrder.len:
+      a.send("\x14")
+      seen.add a.theme.name
+      check a.ed.lastMessage == "Theme: " & a.theme.label
+    check seen[0] == "void-light" and seen[^1] == "void"     # wrapped round
+    check seen.len == 13 and "moonsilk" in seen and "widow" in seen and "parchment" in seen
+    a.ed.close()
+
+  test "gwen-swarm palettes paint the page; void keeps the terminal's colours":
+    let a = newTestApp()
+    a.ed.handleKey("i")
+    for k in "x": a.ed.handleKey($k)
+    a.ed.handleKey("\x1b")
+    var (g, _, _) = a.frame()
+    check g.cells.allIt(it.bg.isDefault or it.bg != hex"#0e0c16")
+    check a.setTheme("moonsilk")
+    (g, _, _) = a.frame()
+    check g.cells.allIt(not it.bg.isDefault and not it.fg.isDefault)
+    check g.at(g.w - 1, 5).bg == hex"#0e0c16"       # an empty text row: the page colour
+    check a.theme.styles[rKeyword].fg == hex"#c9b6f0"
+    for name in ThemeOrder:                  # every theme readable on its page
+      let th = builtinTheme(name)[0]
+      if not th.bg.isDefault:
+        check contrast(th.fg, th.bg) >= 4.5
+        check contrast(th.styles[rComment].fg, th.bg) >= 3.0
+    a.ed.close()
+
+  test ":theme NAME, :theme next/prev, :theme lists, unknown names are errors":
+    let a = newTestApp()
+    a.openArgs(@[])                          # a blank tab: ex commands need one
+    a.feed(":theme widow<CR>")
+    check a.theme.name == "widow" and a.ed.lastMessage == "Theme: Widow"
+    a.feed(":theme prev<CR>")
+    check a.theme.name == "spiderman"
+    a.feed(":theme next<CR>")
+    check a.theme.name == "widow"
+    a.feed(":theme<CR>")
+    check "Theme: Widow (widow)" in a.ed.lastMessage and "moonsilk" in a.ed.lastMessage
+    a.feed(":theme nope<CR>")
+    check a.theme.name == "widow" and "Unknown theme 'nope'" in a.ed.lastMessage
+    a.feed(":colorscheme parchment<CR>")
+    check a.theme.name == "parchment"
+    a.ed.close()
+
+  test "[colors] still apply after a switch":
+    let a = newTestApp("[colors]\nkeyword = \"#ff8800\"\n")
+    check a.theme.styles[rKeyword].fg == hex"#ff8800"
+    a.send("\x14")
+    check a.theme.name == "void-light" and a.theme.styles[rKeyword].fg == hex"#ff8800"
+    a.ed.close()
+
+  test "the system theme link picks the start-up theme; config wins":
+    let dir = tmp / "state" / "theme"
+    createDir(dir)
+    createDir(tmp / "themes" / "stardrift")
+    removeFile(dir / "current")
+    createSymlink(tmp / "themes" / "stardrift", dir / "current")
+    check systemTheme() == "stardrift"
+    var a = newTestApp()
+    check a.theme.name == "stardrift"
+    a.ed.close()
+    a = newTestApp("theme = \"void-light\"\n")
+    check a.theme.name == "void-light"
+    a.ed.close()
+    removeFile(dir / "current")
+    createSymlink(tmp / "themes" / "not-a-theme", dir / "current")
+    check systemTheme() == ""                # unknown name (or dangling): ignored
+    a = newTestApp()
+    check a.theme.name == "void" and a.ed.messages.len == 0
+    a.ed.close()
+    removeFile(dir / "current")
+    check systemTheme() == ""
+
+  test "Ctrl-/ arrives as 0x1f from legacy and kitty-protocol terminals":
+    var p: Parser
+    for bytes in ["\x1f", "\e[47;5u"]:
+      p.feed(bytes.toOpenArray(0, bytes.high))
+      let evs = p.events(flush = true)
+      check evs.len == 1 and evs[0].toKeys == @["\x1f"]
+
 suite "frames":
   test "tab bar, gutter, text, status":
     let a = newTestApp("show_hud = false\n", cols = 60, rows = 6)

@@ -13,7 +13,7 @@
 ## * files, tabs' file names, the crash journal, persistent undo, external
 ##   change checks: ex commands the editor doesn't know go to `exHook`
 ##   (`:w`, `:e`, `:saveas`, `:recover`...); without one they are errors;
-## * the inline terminal (Ctrl-T) and the file finder (Ctrl-F): unbound here;
+## * the inline terminal (Ctrl-/) and the file finder (Ctrl-F): unbound here;
 ## * the system clipboard: `Registers.clipboard`;
 ## * bracketed paste arrives as one key made with `keymap.pasteKey`.
 ##

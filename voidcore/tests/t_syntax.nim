@@ -61,7 +61,13 @@ suite "tokenize":
     check detectLanguage("a/b.py") == langPython
     check detectLanguage("x.h") == langC
     check detectLanguage("x.hh") == langCpp
-    check detectLanguage("x.tsx") == langJavaScript
+    check detectLanguage("x.tsx") == langTypeScript
+    check detectLanguage("x.mjs") == langJavaScript
+    check detectLanguage("src/void.nim") == langNim
+    check detectLanguage("x.go") == langGo
+    check detectLanguage("PKGBUILD") == langShell
+    check detectLanguage("a.css") == langCss
+    check detectLanguage("a.cs") == langCSharp
     check detectLanguage("x.txt") == langNone
     check detectLanguage("") == langNone
 

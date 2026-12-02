@@ -16,7 +16,8 @@ A Vim-style terminal editor (Nim build, """ & Version & """).
 Ctrl-A    Arwen's panel: start her / move the focus between the editor and her
 Her changes lock the screen until decided: A accept all, Y accept, r reject,
           R reject all, S skip, Q quit (rejects the rest); or click the buttons
-Ctrl-T    your shell in a pane;  Ctrl-F  file finder (/ = fuzzy search)
+Ctrl-/    your shell in a pane;  Ctrl-F  file finder (/ = fuzzy search)
+Ctrl-T    next colour theme (:theme NAME picks one, :theme lists them)
 F9        push-to-talk with Arwen (in the editor and in her panel)
 :arwen TEXT   say something to her;  :arwen hide|restart|voice|wake
 Config: ~/.config/void/config.toml (:config)"""

@@ -21,7 +21,8 @@
 
 import std/unicode
 import unicodedb/[properties, types]
-import ./chars, ./document, ./rope
+import ./chars, ./document, ./rope, ./syntax_langs
+export syntax_langs.Lang
 
 type
   TokenKind* = enum
@@ -41,9 +42,6 @@ type
     kind*: LexKind
     quote*: char
 
-  Lang* = enum
-    langNone, langPython, langC, langCpp, langRust, langJavaScript
-
   WordClass = enum wcKeyword, wcDefinition, wcBuiltin, wcBool
 
   LangConfig = object
@@ -61,7 +59,7 @@ const
 
 func inString*(quote: char): LexState {.inline.} = LexState(kind: lkString, quote: quote)
 
-# --- language tables (same lists, same order as void/ui/syntax.py) ----------
+# --- language tables (generated from void/ui/syntax.py) ---------------------
 
 proc addWords(c: var LangConfig, ws: openArray[string], cls: WordClass) =
   for w in ws:
@@ -72,107 +70,34 @@ proc addWords(c: var LangConfig, ws: openArray[string], cls: WordClass) =
     if not dup:                     # Python checks keywords, definitions, builtins, booleans in order
       c.words[w.len].add (w, cls)
 
-proc makeLang(exts: openArray[string], booleans, keywords, definitions, builtins: openArray[string],
-              comment: string, blockOpen, blockClose: string, delims: set[char],
-              multiline = false): LangConfig =
-  result.extensions = @exts
-  result.addWords(keywords, wcKeyword)
-  result.addWords(definitions, wcDefinition)
-  result.addWords(builtins, wcBuiltin)
-  result.addWords(booleans, wcBool)
-  result.comment = comment
-  result.blockOpen = blockOpen
-  result.blockClose = blockClose
-  result.delims = delims
-  result.multiline = multiline
+proc makeLang(spec: LangSpec): LangConfig =
+  result.extensions = spec.extensions
+  result.addWords(spec.keywords, wcKeyword)
+  result.addWords(spec.definitions, wcDefinition)
+  result.addWords(spec.builtins, wcBuiltin)
+  result.addWords(spec.booleans, wcBool)
+  result.comment = spec.comment
+  result.blockOpen = spec.blockOpen
+  result.blockClose = spec.blockClose
+  result.delims = spec.delims
+  result.multiline = spec.multiline
 
-let langs: array[langPython .. langJavaScript, LangConfig] = [
-  makeLang([".py"],
-    ["True", "False"],
-    ["and", "as", "assert", "async", "await", "break", "continue", "del", "elif", "else",
-     "finally", "for", "global", "if", "in", "is", "lambda", "nonlocal", "not", "or",
-     "pass", "raise", "while", "with", "yield"],
-    ["def", "class", "return", "import", "from", "None", "try", "except"],
-    ["print", "len", "range", "int", "str", "float", "list", "dict", "set", "tuple",
-     "bool", "input", "open", "type", "isinstance", "enumerate", "zip", "map", "filter",
-     "sorted", "reversed", "abs", "max", "min", "sum", "any", "all", "hasattr",
-     "getattr", "setattr", "super", "property", "staticmethod", "classmethod"],
-    "#", "", "", {'"', '\''}, multiline = true),
-  makeLang([".c", ".h"],
-    ["true", "false"],
-    ["auto", "break", "case", "const", "continue", "default", "do", "else", "enum",
-     "extern", "for", "goto", "if", "inline", "register", "restrict", "return", "sizeof",
-     "static", "switch", "typedef", "union", "volatile", "while", "NULL"],
-    ["struct", "void", "int", "char", "float", "double", "long", "short", "unsigned",
-     "signed", "include", "define", "ifdef", "ifndef", "endif", "pragma"],
-    ["printf", "scanf", "malloc", "calloc", "realloc", "free", "memcpy", "memset",
-     "strlen", "strcmp", "strcpy", "strcat", "fopen", "fclose", "fread", "fwrite",
-     "fprintf", "fscanf", "exit", "abort", "atoi", "atof", "sizeof"],
-    "//", "/*", "*/", {'"', '\''}),
-  makeLang([".cpp", ".cc", ".cxx", ".hpp", ".hxx", ".hh"],
-    ["true", "false"],
-    ["alignas", "alignof", "auto", "break", "case", "catch", "const", "constexpr",
-     "continue", "decltype", "default", "delete", "do", "dynamic_cast", "else", "enum",
-     "explicit", "export", "extern", "for", "friend", "goto", "if", "inline", "mutable",
-     "new", "noexcept", "nullptr", "operator", "private", "protected", "public",
-     "register", "reinterpret_cast", "return", "sizeof", "static", "static_assert",
-     "static_cast", "switch", "template", "this", "throw", "try", "typedef", "typeid",
-     "typename", "union", "using", "virtual", "volatile", "while"],
-    ["class", "struct", "namespace", "void", "int", "char", "float", "double", "long",
-     "short", "unsigned", "signed", "bool", "string", "vector", "map", "set", "include",
-     "define", "ifdef", "ifndef", "endif", "pragma"],
-    ["std", "cout", "cin", "cerr", "endl", "string", "vector", "map", "set", "pair",
-     "make_pair", "make_shared", "make_unique", "shared_ptr", "unique_ptr", "move",
-     "forward", "swap", "sort", "find", "begin", "end", "size", "push_back",
-     "emplace_back", "printf", "scanf", "malloc", "free"],
-    "//", "/*", "*/", {'"', '\''}),
-  makeLang([".rs"],
-    ["true", "false"],
-    ["as", "async", "await", "break", "const", "continue", "crate", "dyn", "else",
-     "extern", "for", "if", "in", "let", "loop", "match", "move", "mut", "pub", "ref",
-     "return", "self", "Self", "static", "super", "unsafe", "where", "while", "yield"],
-    ["fn", "struct", "enum", "trait", "impl", "mod", "type", "use", "macro_rules"],
-    ["println", "print", "eprintln", "eprint", "format", "vec", "Box", "Rc", "Arc", "Cell",
-     "RefCell", "Option", "Result", "Some", "None", "Ok", "Err", "String", "Vec",
-     "HashMap", "HashSet", "BTreeMap", "BTreeSet", "Into", "From", "Clone", "Copy",
-     "Debug", "Display", "Default", "Iterator", "IntoIterator", "unwrap", "expect", "map",
-     "filter", "collect", "iter", "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16",
-     "u32", "u64", "u128", "usize", "f32", "f64", "bool", "char", "str"],
-    "//", "/*", "*/", {'"'}),
-  makeLang([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"],
-    ["true", "false"],
-    ["await", "break", "case", "catch", "const", "continue", "debugger", "default",
-     "delete", "do", "else", "export", "extends", "finally", "for", "if", "implements",
-     "import", "in", "instanceof", "interface", "let", "new", "null", "of", "package",
-     "private", "protected", "public", "return", "static", "super", "switch", "this",
-     "throw", "try", "typeof", "undefined", "var", "void", "while", "with", "yield",
-     "async"],
-    ["function", "class", "from", "import", "export"],
-    ["console", "log", "warn", "error", "info", "Math", "JSON", "Object", "Array",
-     "String", "Number", "Boolean", "Date", "RegExp", "Map", "Set", "WeakMap", "WeakSet",
-     "Promise", "Symbol", "Proxy", "Reflect", "parseInt", "parseFloat", "isNaN",
-     "isFinite", "setTimeout", "setInterval", "clearTimeout", "clearInterval", "fetch",
-     "require", "module", "exports", "document", "window", "globalThis", "push", "pop",
-     "shift", "unshift", "splice", "slice", "map", "filter", "reduce", "forEach", "find",
-     "findIndex", "includes", "indexOf", "join", "split", "replace", "match", "then",
-     "catch", "finally", "resolve", "reject"],
-    "//", "/*", "*/", {'"', '\'', '`'}),
-]
-
-const nameFollows = ["def", "class", "fn", "function", "struct", "enum", "trait",
-                     "namespace", "mod", "type", "union", "except"]
+let langs = block:
+  var a: array[succ(langNone) .. Lang.high, LangConfig]
+  for l in succ(langNone) .. Lang.high: a[l] = makeLang(LangSpecs[l])
+  a
 
 proc detectLanguage*(filename: string): Lang =
-  ## Language from the file name's extension (`langNone` if unknown).
-  for lang in langPython .. langJavaScript:
+  ## Language from the file name's ending (`langNone` if unknown); the
+  ## first language with a matching ending wins, as in Python.
+  for lang in succ(langNone) .. Lang.high:
     for ext in langs[lang].extensions:
       if filename.len >= ext.len and filename[^ext.len .. ^1] == ext:
         return lang
   langNone
 
 func langName*(lang: Lang): string =
-  const names = ["", "python", "c", "cpp", "rust", "javascript"]
-  names[ord(lang)]
+  if lang == langNone: "" else: LangSpecs[lang].name
 
 func parseLang*(name: string): Lang =
   for l in Lang:
@@ -246,7 +171,7 @@ proc classify(c: var LangConfig | LangConfig, s: openArray[char], a, b: int): (b
   (false, wcKeyword)
 
 func isNameFollows(s: openArray[char], a, b: int): bool =
-  for w in nameFollows:
+  for w in NameFollows:
     if w.len == b - a and s.startsAt(w, a): return true
   false
 

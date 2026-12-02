@@ -341,6 +341,7 @@ proc toKeys*(e: Event): seq[string] =
           of '@', ' ': "\0"
           of '[': "\x1b"
           of '\\', ']', '^', '_': $char(o - 0x40)
+          of '/': "\x1f"                # Ctrl-/ (kitty sends it as such; legacy: 0x1f)
           of '?': "\x7f"
           else: $e.ch
       else:

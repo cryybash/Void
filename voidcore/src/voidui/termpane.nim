@@ -1,9 +1,9 @@
-## The inline terminal (Ctrl-T): your shell in a pseudo-terminal, in a pane
+## The inline terminal (Ctrl-/): your shell in a pseudo-terminal, in a pane
 ## under the text. The Python build ran one command at a time; this is a
 ## real terminal (full-screen programs, job control, colours), drawn by the
 ## same VT emulator as Arwen's panel.
 ##
-## Keys: Ctrl-T shows the pane and gives it the focus, and from the pane
+## Keys: Ctrl-/ shows the pane and gives it the focus, and from the pane
 ## hides it again (the shell keeps running; `exit` ends it). Everything else
 ## goes to the shell while it has the focus. Shift-PageUp/Down and the wheel
 ## scroll its history. Ex: `:term` (show), `:term hide`, `:term stop`.
@@ -27,7 +27,7 @@ type
     height*: int                ## rows of terminal (the title row comes on top)
     shell*: string
 
-const ToggleKey* = "\x14"       ## Ctrl-T
+const ToggleKey* = "\x1f"       ## Ctrl-/ (terminals send it as Ctrl-_, 0x1f)
 
 proc newTermPane*(height: int, shell = ""): TermPane =
   let sh = if shell.len > 0: shell
@@ -82,7 +82,7 @@ proc childGone(p: TermPane) =
   p.visible = false
   let code = p.child.status
   p.note = "The shell exited" & (if code == 0: "" elif code < 0: " (signal " & $(-code) & ")"
-                                 else: " (status " & $code & ")") & ". Ctrl-T starts a new one."
+                                 else: " (status " & $code & ")") & ". Ctrl-/ starts a new one."
 
 proc readable*(p: TermPane, fd: cint): bool =
   if not p.running or fd != p.child.master: return false
@@ -129,7 +129,7 @@ proc scrollBy*(p: TermPane, n: int) =
   p.scroll = clamp(p.scroll + n, 0, p.vt.scrollback.len)
 
 proc toggle*(p: TermPane, cols: int): string =
-  ## Ctrl-T. Returns an error to show, or "".
+  ## Ctrl-/. Returns an error to show, or "".
   if p.focused:
     p.focused = false
     p.visible = false
@@ -169,7 +169,7 @@ proc draw*(p: TermPane, g: var Grid, r: Rect, th: Theme): (int, int) =
   g.fill(r.x, r.y, r.w, ts.fg, ts.bg, ts.attrs)
   var title = " Terminal · " & p.shell.extractFilename
   if p.scroll > 0: title.add " · scrolled back " & $p.scroll
-  title.add (if p.focused: "  [Ctrl-T: hide] " else: "  [Ctrl-T: focus] ")
+  title.add (if p.focused: "  [Ctrl-/: hide] " else: "  [Ctrl-/: focus] ")
   g.put(r.x, r.y, title, ts.fg, ts.bg, ts.attrs, maxX = r.x + r.w)
   let body = Rect(x: r.x, y: r.y + 1, w: r.w, h: r.h - 1)
   for y in body.y ..< body.y + body.h: g.fill(body.x, y, body.w)

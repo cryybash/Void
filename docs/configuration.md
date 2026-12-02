@@ -52,7 +52,7 @@ Changes take effect the next time Void starts.
 | `show_hud` | bool | `true` | Floating HUD at the top right: mode, file type, clock, time on this tab |
 | `splash_animation` | bool | `true` | Letter-rain animation on the splash (Python build; the Nim splash draws at once) |
 | `scroll_margin` | int ≥ 0 | `5` | Lines kept visible above and below the cursor |
-| `theme` | string | `"void"` | Nim build: `"void"` (dark) or `"void-light"` |
+| `theme` | string | system, else `"void"` | Nim build: `"void"`, `"void-light"`, `"moonsilk"`, `"graphite"`, `"parchment"`, `"dark"`, `"neon"`, `"stardrift"`, `"nullroute"`, `"phosphor"`, `"fernlight"`, `"spiderman"`, `"widow"`. Unset: the system theme (the name `$XDG_STATE_HOME/theme/current` links to, as gwen-swarm reads it) if Void has it, else `"void"`. `Ctrl-T` / `:theme` change it for the session. The gwen-swarm themes paint their own background. |
 
 ## Search
 

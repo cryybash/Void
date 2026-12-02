@@ -60,7 +60,7 @@ proc defaultSettings*(): Settings =
            incsearch: true, sensitivePaths: @DefaultSensitive, clipboard: "off",
            swapJournal: true, swapMaxMb: 32, swapMaxAgeDays: 7,
            persistentUndoMaxSteps: 1000, persistentUndoMaxAgeDays: 30,
-           theme: "void", agent: defaultAgentConfig())
+           theme: "", agent: defaultAgentConfig())   # "": the system theme, else void
 
 proc configDir*(): string =
   let x = getEnv("XDG_CONFIG_HOME")

@@ -89,7 +89,10 @@ def test_character_classes_every_code_point(nimsyn):
 
 
 @pytest.mark.parametrize("name", ["a.py", "x.c", "x.h", "x.cc", "x.cpp", "a.rs", "a.tsx",
-                                  "a.mjs", "a.txt", "", "py", ".py", "a.py.bak", "a.C"])
+                                  "a.mjs", "a.txt", "", "py", ".py", "a.py.bak", "a.C",
+                                  "a.nim", "a.nimble", "x.ts", "x.go", "x.java", "x.cs",
+                                  "x.css", "x.sql", "PKGBUILD", ".bashrc", "x.fish", "x.R",
+                                  "x.r", "x.hs", "x.lua", "x.yml", "Cargo.lock", "x.json"])
 def test_detect_language(nimsyn, name):
     assert _send(nimsyn, {"op": "detect", "name": name})["lang"] == detect_language(name)
 
@@ -107,6 +110,10 @@ FRAGMENTS = [
     "namespace", "mod", "trait", "return", "import", "None", "True", "false", "print",
     "len", "sizeof", "string", "self", "let", "await", "console", "foo", "_x", "i32",
     "é", "中", "Ａ", "ǅ", "\u0301", "ä_1",
+    # other languages' comments and words
+    "--", "--[[", "]]", "{-", "-}", "#[", "]#", "<!--", "-->", "<", ">", "proc", "func",
+    "fun", "sub", "defmodule", "module", "interface", "SELECT", "select", "FROM", "echo",
+    "local", "end", "nil", "null", "fi", "div", "TRUE", "yes",
     # spacing and punctuation
     " ", "  ", "\t", "\u00a0", "(", ")", ":", ";", ".", ",", "=", "-",
 ]

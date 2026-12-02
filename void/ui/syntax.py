@@ -16,6 +16,7 @@ from void.config.colors import (COLOR_KEYWORD, COLOR_STRING, COLOR_COMMENT,
                            COLOR_NUMBER, COLOR_BUILTIN, COLOR_DECORATOR,
                            COLOR_NORMAL, COLOR_DEFINITION, COLOR_FUNC_NAME,
                            COLOR_MATCH_BOOL)
+from void.ui.syntax_langs import MORE_LANGUAGES, MORE_NAME_FOLLOWS
 
 LANGUAGES = {
     "python": {
@@ -139,7 +140,7 @@ LANGUAGES = {
         "string_delimiters": ["\""],
     },
     "javascript": {
-        "extensions": [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"],
+        "extensions": [".js", ".jsx", ".mjs", ".cjs"],
         "boolean": [
             "true", "false",
         ],
@@ -176,6 +177,9 @@ LANGUAGES = {
     },
 }
 
+LANGUAGES.update(MORE_LANGUAGES)
+
+
 # from file extension
 def detect_language(filename):
     if filename is None:
@@ -191,7 +195,7 @@ def detect_language(filename):
 _NAME_FOLLOWS = {
     "def", "class", "fn", "function", "struct", "enum",
     "trait", "namespace", "mod", "type", "union", "except",
-}
+} | MORE_NAME_FOLLOWS
 
 def _tokenize_fstring(line, i, quote):
     tokens = [(quote, COLOR_STRING)]  # opening quote
@@ -310,7 +314,7 @@ def tokenize(line, lang, state=None):
             tokens.append((line[i:j], COLOR_COMMENT))
             i = j
             continue
-        if line.startswith(comment, i):
+        if comment and line.startswith(comment, i):
             tokens.append((line[i:], COLOR_COMMENT))
             break
       

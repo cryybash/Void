@@ -21,7 +21,7 @@ type
     ed*: Editor
     files*: Files
     panel*: AgentPanel
-    term*: TermPane            ## Ctrl-T
+    term*: TermPane            ## Ctrl-/
     finder*: Finder            ## Ctrl-F
     settings*: Settings
     theme*: Theme
@@ -82,7 +82,7 @@ proc termShow(app: App): string =
   ""
 
 proc termAction(app: App, action: string): string =
-  ## editor/term from Arwen: the shell pane, without the user's Ctrl-T.
+  ## editor/term from Arwen: the shell pane, without the user's Ctrl-/.
   case action
   of "show":
     result = app.termShow()
@@ -101,12 +101,45 @@ proc termAction(app: App, action: string): string =
   else:
     result = "action must be show, hide, toggle or stop"
 
+proc setTheme*(app: App, name: string): bool =
+  ## Switch to built-in theme `name` (then the user's [colors] on top).
+  let (th, known) = builtinTheme(name)
+  if not known: return false
+  app.theme = th
+  for role, value in app.settings.colors:
+    discard app.theme.override(role, value)
+  app.dirty = true
+  true
+
+proc cycleTheme*(app: App, direction = 1) =
+  ## Ctrl-T: the next theme in `ThemeOrder`, like gwen-swarm's.
+  discard app.setTheme(nextTheme(app.theme.name, direction))
+  app.ed.notify("Theme: " & app.theme.label)
+
+proc themeCommand(app: App, cmd: string): (bool, string) =
+  ## :theme (show the current one and the list) | :theme NAME | :theme next/prev
+  let parts = cmd.strip.split(maxsplit = 1)
+  if parts.len == 0 or parts[0] notin ["theme", "colorscheme", "colo"]: return (false, "")
+  let arg = if parts.len > 1: parts[1].strip else: ""
+  case arg
+  of "":
+    app.ed.notify("Theme: " & app.theme.label & " (" & app.theme.name & ")  ·  " &
+                  ThemeOrder.join(" "))
+  of "next": app.cycleTheme(1)
+  of "prev", "previous": app.cycleTheme(-1)
+  else:
+    if not app.setTheme(arg):
+      return (true, "Unknown theme '" & arg & "' (known: " & ThemeOrder.join(", ") & ")")
+    app.ed.notify("Theme: " & app.theme.label)
+  (true, "")
+
 proc newApp*(settings: Settings, errors: seq[string], cols = 80, rows = 24): App =
   let ed = newEditor(editorSettings(settings))
   let app = App(ed: ed, settings: settings, cols: cols, rows: rows, dirty: true,
                 renderer: newRenderer(cols, rows, detectColorDepth()),
                 clock: proc (): float = epochTime())
-  var (th, known) = builtinTheme(settings.theme)
+  let wanted = if settings.theme.len > 0: settings.theme else: systemTheme()
+  var (th, known) = builtinTheme(wanted)
   app.theme = th
   if not known:
     ed.error("config.toml: unknown theme '" & settings.theme & "' (using void)")
@@ -136,6 +169,10 @@ proc newApp*(settings: Settings, errors: seq[string], cols = 80, rows = 24): App
   let fileHook = ed.exHook
   ed.exHook = proc (e: Editor, cmd: string): bool =
     if a.panel.exCommand(cmd, a.cols, a.rows): return true
+    let (themeDone, themeErr) = a.themeCommand(cmd)
+    if themeDone:
+      if themeErr.len > 0: e.error(themeErr)
+      return true
     let (done, err) = a.term.exCommand(cmd, a.cols)
     if done:
       if err.len > 0: e.error(err)
@@ -223,6 +260,7 @@ proc frame*(app: App): (Grid, (int, int), string) =
   let ed = app.ed
   if app.splash:
     drawSplash(g, app.theme, app.splashRecent)
+    g.paintPage(app.theme)
     return (g, (-1, -1), CursorBlock)
   let lay = app.layout
   let pr = lay.panel
@@ -267,6 +305,7 @@ proc frame*(app: App): (Grid, (int, int), string) =
     if app.panel.focused: cursor = pc
   let shape = if app.panel.focused or app.term.focused: CursorBlock
               elif ed.mode == emInsert: CursorBar else: CursorBlock
+  g.paintPage(app.theme)
   (g, cursor, shape)
 
 proc draw(app: App) =
@@ -367,6 +406,8 @@ proc splashKey(app: App, e: Event): bool =
     app.ed.running = false
   of "\n", " ", "\x1b":
     app.splash = false
+  of ThemeKey:
+    app.cycleTheme()             # the start screen stays
   of finder.ToggleKey:
     app.splash = false
     app.finder.show()
@@ -507,6 +548,9 @@ proc handleEventInner(app: App, e: Event) =
       return
     app.lastPaneKey = app.clock()
     p.keyEvent(e)
+    return
+  if keys == @[ThemeKey]:          # not in her panel or the shell: theirs there
+    app.cycleTheme()
     return
   if keys == @[finder.ToggleKey]:
     if f.focused:

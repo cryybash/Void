@@ -93,14 +93,14 @@ voidcore/src/voidui/     the terminal front end
   vt.nim                 VT100/xterm emulator for programs in a pane
   pty.nim                spawn in a pseudo-terminal (+ the agent socket on fd 3)
   app.nim                poll loop, layout, key and mouse routing, review lock
-  draw.nim, theme.nim    frame drawing, themes and [colors]
+  draw.nim, theme.nim    frame drawing, themes (Ctrl-T cycles; gwen-swarm palettes) and [colors]
   files.nim              file/tab ex commands, external-change detection
   config.nim, state.nim  config.toml, private state dir (0700/0600)
   journal.nim            crash journal (same format as Python's)
   undofile.nim           persistent undo
   clipboard.nim          system clipboard tools, OSC 52
   panel.nim              Arwen's panel and review keys
-  termpane.nim           the Ctrl-T shell pane
+  termpane.nim           the Ctrl-/ shell pane
   finder.nim             the Ctrl-F file finder
   hud.nim                HUD and splash
 voidcore/src/voidapp.nim the `void` binary

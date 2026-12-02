@@ -202,16 +202,29 @@ def test_idle_uses_no_cpu(session, tmp_path):
     assert ticks <= 2, f"{ticks} CPU ticks while idle"
 
 
-def test_ctrl_t_runs_a_shell_in_a_pane(session, tmp_path):
+def test_ctrl_t_cycles_the_colour_theme(session, tmp_path):
+    f = tmp_path / "a.py"
+    f.write_text("x = 1\n")
+    s = session(str(f), env={"XDG_STATE_HOME": str(tmp_path / "state")})
+    assert s.until("-- NORMAL --")
+    s.keys("\x14")
+    assert s.until("Theme: Void Light")
+    s.keys("\x14")
+    assert s.until("Theme: Moonsilk")
+    s.keys(":q\r")
+    assert s.wait_exit() == 0
+
+
+def test_ctrl_slash_runs_a_shell_in_a_pane(session, tmp_path):
     f = tmp_path / "a.txt"
     f.write_text("text\n")
     s = session(str(f), env={"SHELL": "/bin/sh", "PS1": "$ ", "ENV": ""})
     assert s.until("-- NORMAL --")
-    s.keys("\x14")
+    s.keys("\x1f")                                  # Ctrl-/ (sent as Ctrl-_)
     assert s.until("Terminal · sh")
     s.keys("echo pty-$((2+3))\r")
     assert s.until("pty-5")
-    s.keys("\x14", "x", ":wq\r")                    # hide it; x edits the buffer again
+    s.keys("\x1f", "x", ":wq\r")                    # hide it; x edits the buffer again
     assert s.wait_exit() == 0
     assert f.read_text() == "ext\n"
 
@@ -362,7 +375,7 @@ def test_agent_opens_the_terminal(session, tmp_path):
     assert s.until("TERM show")
     assert s.until("EDITORRESULT 701")
     assert s.until("Terminal · sh")
-    s.keys("\x14")                                   # Ctrl-T hides it again
+    s.keys("\x1f")                                   # Ctrl-/ hides it again
     s.keys(":q\r")
     assert s.wait_exit() == 0
 

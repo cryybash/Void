@@ -1,4 +1,4 @@
-## The inline terminal (Ctrl-T), the file finder (Ctrl-F) and the mouse in
+## The inline terminal (Ctrl-/), the file finder (Ctrl-F) and the mouse in
 ## the text, through the whole App with no terminal: bytes go through the
 ## input parser into `handleEvent`, frames are read back as text.
 
@@ -59,12 +59,12 @@ proc click(x, y: int): string = "\e[<0;" & $(x + 1) & ";" & $(y + 1) & "M"
 proc wheel(up: bool, x, y: int): string =
   "\e[<" & (if up: "64" else: "65") & ";" & $(x + 1) & ";" & $(y + 1) & "M"
 
-suite "inline terminal (Ctrl-T)":
+suite "inline terminal (Ctrl-/)":
   test "runs a real shell under the text; keys go to it, not the buffer":
     writeFile(tmp / "a.txt", "hello\n")
     let a = newTestApp()
     a.openArgs(@[tmp / "a.txt"])
-    a.send("\x14")
+    a.send("\x1f")
     check a.term.visible and a.term.focused and a.term.running
     check a.pump("$")
     a.send("echo hi-$((1+2))\r")
@@ -73,11 +73,11 @@ suite "inline terminal (Ctrl-T)":
     check s.anyIt(it.startsWith(" Terminal · sh"))
     check s[^1].contains("NORMAL")            # the status row stays at the bottom
     check a.ed.doc.text == "hello"
-    a.send("\x14")                            # hide: the editor has the keys again
+    a.send("\x1f")                            # hide: the editor has the keys again
     check not a.term.visible and not a.term.focused and a.term.running
     a.send("x")
     check a.ed.doc.text == "ello"
-    a.send("\x14")                            # back: same shell, same history
+    a.send("\x1f")                            # back: same shell, same history
     check a.term.focused
     check a.pump("hi-3")
     a.send("exit\r")
@@ -88,14 +88,28 @@ suite "inline terminal (Ctrl-T)":
     check not a.term.running and not a.term.visible
     a.done()
 
+  test "Ctrl-T in a focused shell is the shell's; in the editor it changes the theme":
+    let a = newTestApp()
+    a.openArgs(@[])
+    a.send("\x1f")
+    check a.term.focused and a.pump("$")
+    let before = a.theme.name
+    a.send("\x14")                            # bash/readline: transpose; not a theme switch
+    check a.theme.name == before and a.term.focused
+    a.send("\x1f")
+    check not a.term.focused
+    a.send("\x14")
+    check a.theme.name != before and a.ed.lastMessage.startsWith("Theme: ")
+    a.done()
+
   test "Ctrl-A goes to a focused shell (line start), not to Arwen's panel":
     let a = newTestApp()
     a.openArgs(@[])
-    a.send("\x14")
+    a.send("\x1f")
     check a.pump("$")
     a.send("\x01")
     check a.term.focused and not a.panel.visible and not a.panel.focused
-    a.send("\x14")                            # out of the shell, Ctrl-A is hers again
+    a.send("\x1f")                            # out of the shell, Ctrl-A is hers again
     check not a.term.focused
     a.done()
 
@@ -103,7 +117,7 @@ suite "inline terminal (Ctrl-T)":
     writeFile(tmp / "b.txt", "hello\n")
     let a = newTestApp()
     a.openArgs(@[tmp / "b.txt"])
-    a.send("\x14")
+    a.send("\x1f")
     check a.pump("$") and a.term.focused
     a.rows = 5                                 # too short for the pane
     a.send("x")
@@ -114,7 +128,7 @@ suite "inline terminal (Ctrl-T)":
   test "the shell gets no agent socket and no buffer text":
     let a = newTestApp()
     a.openArgs(@[])
-    a.send("\x14")
+    a.send("\x1f")
     check a.pump("$")
     # every expected word only appears in the output, never in the typed line
     a.send("echo A=${VOID_AGENT_FD:-no}ne T=$VOID_TERMINAL; [ -e /proc/$$/fd/3 ] && echo HAS''3 || echo NO''3\r")
@@ -130,16 +144,16 @@ suite "inline terminal (Ctrl-T)":
     a.openArgs(@[])
     a.send(":term\r")
     check a.term.running and a.term.focused
-    a.send("\x14")
+    a.send("\x1f")
     a.send(":term stop\r")
     check not a.term.running and not a.term.visible
     a.done()
 
-  test "Ctrl-T reports a shell that can't start":
+  test "Ctrl-/ reports a shell that can't start":
     let a = newTestApp()
     a.openArgs(@[])
     a.term.shell = tmp / "no-such-shell"
-    a.send("\x14")
+    a.send("\x1f")
     check not a.term.visible and not a.term.focused
     check "Can't start the shell" in a.ed.lastMessage
     a.done()

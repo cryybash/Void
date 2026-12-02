@@ -22,10 +22,10 @@ Status as of session 16 (2026-11-27).
 
 | Area | Python | Nim |
 |---|---|---|
-| Ctrl-T terminal | one command at a time, `!` for no timeout | a real shell in a PTY pane (full-screen programs, job control) |
+| Terminal (Python Ctrl-T, Nim Ctrl-/) | one command at a time, `!` for no timeout | a real shell in a PTY pane (full-screen programs, job control) |
 | Ctrl-F finder | folder browser | the same browser plus `/` fuzzy search of the whole tree |
 | Mouse | none | click places the cursor; the wheel scrolls text, panes and the finder |
-| Colours | fixed | `theme = "void" / "void-light"` plus a `[colors]` table |
+| Colours | fixed | 13 themes (Ctrl-T, `:theme`, `theme =`, follows the system theme) plus a `[colors]` table |
 | Agent | none | Arwen's panel (Ctrl-A); her changes lock the screen in review mode (A accept all, Y accept, r reject, R reject all, S skip, Q quit, or the bar's buttons); after a rejection she asks why |
 | Splash | unknown keys ignored | unknown keys close it and go to the editor |
 

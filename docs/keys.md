@@ -41,7 +41,8 @@ key. `{c}` is any character you type next.
 ```
 GLOBAL                                   NORMAL: MOVE
 Ctrl-A  Arwen's panel (start / focus)    h j k l      left down up right
-Ctrl-T  shell pane (show / focus / hide) w b e        word start, back, end
+Ctrl-/  shell pane (show / focus / hide) w b e        word start, back, end
+Ctrl-T  next colour theme
 Ctrl-F  file finder (/ = fuzzy)          0 ^ $        line start, first char, end
 F9      push-to-talk with Arwen          gg G  5G     first, last, line 5
                                          f{c} t{c}    find / till char; ; , repeat
@@ -79,7 +80,8 @@ character (`f`, `r`, a prompt).
 | Key | Action |
 |-----|--------|
 | `<C-a>` | Show Arwen's panel and give it the keys, starting her if needed. From her panel: back to the editor. |
-| `<C-t>` | Show the shell pane and give it the keys, starting your shell if needed. From the pane: hide it (the shell keeps running). |
+| `<C-/>` | Show the shell pane and give it the keys, starting your shell if needed. From the pane: hide it (the shell keeps running). Terminals send it as `<C-_>`, which works too. |
+| `<C-t>` | Next colour theme (Nim build); the status line says which. In the shell pane or Arwen's panel it is theirs. `:theme NAME` picks one, `:theme` lists them, `:theme next` / `:theme prev`. |
 | `<C-f>` | Show the file finder and give it the keys. From the finder: hide it. |
 | `<F9>` | Push-to-talk with Arwen (while she runs; she must be connected). |
 
@@ -88,8 +90,9 @@ cursor is hidden while a pane has them. Only one place has the keys at a
 time. While her changes are under review, these keys do nothing (see
 [review mode](#review-mode)).
 
-*Python build:* no Arwen, no `<F9>`; `<C-t>` is a one-command-at-a-time
-terminal and `<C-f>` a folder browser without fuzzy search.
+*Python build:* no Arwen, no `<F9>`, no themes; its terminal is still on
+`<C-t>` (one command at a time) and `<C-f>` is a folder browser without
+fuzzy search.
 
 ---
 
@@ -429,17 +432,17 @@ unsaved changes of your own when she proposed (`[agent] save_accepted`).
 
 ---
 
-## Shell pane (`<C-t>`)
+## Shell pane (`<C-/>`)
 
 *Nim build:* your login shell (`$SHELL`) in a real terminal under the text:
 colours, full-screen programs (`htop`, `less`, `git log`), job control.
 
 | Key (pane focused) | Action |
 |--------------------|--------|
-| `<C-t>` | Hide the pane, back to the editor (the shell keeps running) |
+| `<C-/>` | Hide the pane, back to the editor (the shell keeps running) |
 | `<S-PageUp>` `<S-PageDown>` | Scroll its history |
 | Mouse wheel over the pane | Scroll its history |
-| Anything else | Goes to the shell (including `<C-a>`, `<C-c>`, `<C-d>`) |
+| Anything else | Goes to the shell (including `<C-a>`, `<C-t>`, `<C-c>`, `<C-d>`) |
 
 `exit` ends the shell and closes the pane. The shell gets no buffer text
 and no agent socket, and its output is kept in memory only. If the window

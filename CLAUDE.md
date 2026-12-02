@@ -48,6 +48,8 @@ editors in a published benchmark.
 - Use **uv**: `uv run --extra dev pytest -q`. CI: GitHub Actions, Linux, Py 3.11 + 3.14.
 - Runtime deps: stdlib only. Dev deps (pytest, hypothesis, coverage) are fine.
 - Every behaviour change gets a test; every vim behaviour gets a conformance case.
+- Syntax tables: edit `void/ui/syntax.py` / `syntax_langs.py`, then run
+  `tools/gen_syntax_tables.py` (Nim's `syntax_langs.nim` is generated).
 - Never write Python through an unquoted bash heredoc (backticks execute). Use Write.
 
 ## Phases (plan: `~/.claude/plans/zesty-greeting-minsky-of-2fd01ea9-fa1d-4b6b-8d71-0404fcfcc5aa.md`)
@@ -117,7 +119,7 @@ voidcore/src/voidui/ P6 front end (Nim): term (input parser, grid, diff renderer
                     files (file/tab ex commands, external changes), theme, draw (frame, virtual lines),
                     panel (Arwen's PTY panel + review keys), app (poll loop, layout, mouse),
                     journal (crash journal), undofile (persistent undo), clipboard, termpane
-                    (Ctrl-T shell), finder (Ctrl-F), hud (HUD + splash); src/voidapp.nim = `void`
+                    (Ctrl-/ shell), finder (Ctrl-F), hud (HUD + splash); src/voidapp.nim = `void`
                     (the shell's `void` is a symlink to voidcore/bin/void; `void-py` = Python)
 tools/agent_eval/   eval harness for the local LLM (Python dev tool, not packaged; fake server in tests)
 ```
@@ -134,7 +136,7 @@ tools/agent_eval/   eval harness for the local LLM (Python dev tool, not package
   replacement (`replace_lines(rows, new_lines)`, substitute) is stored as one
   `LineBlock` (rows + old + new lines), so `Revision.edits`/`.inverse` hold
   `Edit`s or `LineBlock`s; bulk listeners get the block once.
-- **Key flow**: `Editor.handle_key(k)` → pager / Ctrl-T terminal / Ctrl-F finder /
+- **Key flow**: `Editor.handle_key(k)` → pager / terminal (Python Ctrl-T; Nim Ctrl-/, Ctrl-T = theme) / Ctrl-F finder /
   mode. Normal: count digits → `_seq` trie lookup → `operator:` sets a pending op
   (doubling the key = linewise lines), `motion:` moves or completes the operator
   via `region_from_motion`, `command:` runs inside a doc transaction. Commands

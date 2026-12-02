@@ -5,6 +5,30 @@ Every section below is committed (tagged up to `v0.3.0-beta.1`). The
 audit fixes and documentation after it). The working Python v0.2.0 is preserved as tag
 `python-baseline-v0.2.0`, branch `python-legacy` and a wheel in `dist/baseline/`.
 
+## Unreleased — 29 languages, themes, Ctrl-/ terminal
+
+Session 20 (2026-12-01).
+
+- **Syntax highlighting for 29 languages** (was 5): Nim, TypeScript (its
+  own table now; `.ts` was JavaScript), Java, C#, Go, SQL (either case),
+  PHP, Kotlin, Swift, Ruby, R, Dart, Lua, shell (bash/zsh/fish, PKGBUILD,
+  rc files), HTML/XML, CSS/SCSS, Scala, Perl, Haskell, Zig, Elixir, JSON,
+  TOML, YAML. New comment styles: `--`, `--[[ ]]`, `{- -}`, `#[ ]#`,
+  `<!-- -->`, and languages with no line comment. The tables live in
+  `void/ui/syntax_langs.py`; the Nim core's `syntax_langs.nim` is generated
+  from them (`tools/gen_syntax_tables.py`, checked by a test) so the two
+  highlighters can't drift; the differential test covers every language.
+- **Themes like gwen-swarm's**: its eleven palettes are built in next to
+  void and void-light and paint their own background. **Ctrl-T** cycles
+  them ("Theme: Moonsilk"), `:theme NAME` / `:theme next|prev` / `:theme`
+  (list); `:colorscheme` is an alias. With no `theme =` in config.toml Void
+  follows the system theme link (`$XDG_STATE_HOME/theme/current`), as
+  gwen-swarm does. `[colors]` overrides apply on top of every theme. The
+  choice is not written anywhere.
+- **The shell pane moved to Ctrl-/** (terminals send 0x1f; the kitty
+  keyboard protocol's Ctrl-/ maps to it too). Inside the shell, Ctrl-T is
+  the shell's. The Python build keeps Ctrl-T for its terminal.
+
 ## Unreleased — bring your own model (no model is a normal state)
 
 Session 19 (2026-12-01). Void ships no model and never picks one. The model

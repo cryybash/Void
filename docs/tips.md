@@ -135,7 +135,7 @@ isn't journaled twice; you are warned instead.
 "<Space>s" = "ex:s/\\s+$//e"             # strip trailing space in the selection
 ```
 
-Colours: `theme = "void-light"`, then adjust single roles in `[colors]`
+Colours: `Ctrl-T` to try the themes, `theme = "moonsilk"` (or any of them) to keep one, then adjust single roles in `[colors]`
 ([configuration.md](configuration.md#colors-nim-build)).
 
 ## Performance notes
